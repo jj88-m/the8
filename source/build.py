@@ -1,0 +1,25 @@
+import json, shutil, os, hashlib
+from PIL import Image, ImageDraw, ImageFont
+src, dist = 'src', 'dist'
+ex = json.load(open(f'{src}/exercises.json'))
+clips = sorted(f[:-4] for f in os.listdir(f'{dist}/audio') if f.endswith('.mp3'))
+open(f'{dist}/data.js','w').write('window.EXDATA=' + json.dumps(ex, separators=(',',':')).replace('<','\\u003c') + ';\nwindow.CLIPS=' + json.dumps(clips) + ';\n')
+os.makedirs(f'{dist}/vendor',exist_ok=True)
+shutil.copy('/home/claude/vend/x/package/build/three.min.js',f'{dist}/vendor/three.min.js'); shutil.copy('/home/claude/vend/x/package/examples/js/controls/OrbitControls.js',f'{dist}/vendor/OrbitControls.js')
+for f in ['index.html','app.js','art.js','art3d.js']: shutil.copy(f'{src}/{f}', f'{dist}/{f}')
+json.dump({"name":"The 8 — Home Workout","short_name":"The 8","start_url":"./","scope":"./","display":"standalone","background_color":"#121417","theme_color":"#14161a",
+  "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}, open(f'{dist}/manifest.webmanifest','w'), indent=1)
+font='/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'
+if not os.path.exists(font): font='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+for n in (192,512):
+    im=Image.new('RGB',(n,n),'#ff5a36'); d=ImageDraw.Draw(im)
+    f=ImageFont.truetype(font,int(n*.72)); d.text((n/2,n*.53),'8',font=f,fill='white',anchor='mm')
+    im.save(f'{dist}/icon-{n}.png')
+files=['./','index.html','app.js','art.js','art3d.js','vendor/three.min.js','vendor/OrbitControls.js','data.js','manifest.webmanifest','icon-192.png','icon-512.png']+[f'audio/{c}.mp3' for c in clips]
+h=hashlib.sha1(''.join(open(f'{dist}/{f}','rb').read().hex()[:64] for f in ['app.js','art.js','art3d.js','data.js','index.html']).encode()).hexdigest()[:10]
+open(f'{dist}/sw.js','w').write(f"""const C='the8-{h}';const F={json.dumps(files)};
+self.addEventListener('install',e=>{{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))}});
+self.addEventListener('activate',e=>{{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))}});
+self.addEventListener('fetch',e=>{{if(e.request.method!=='GET')return;e.respondWith(caches.match(e.request,{{ignoreSearch:true}}).then(r=>r||fetch(e.request).then(res=>{{if(res.ok&&(e.request.url.startsWith(self.location.origin)||e.request.url.includes('fonts.g'))){{const cp=res.clone();caches.open(C).then(c=>c.put(e.request,cp))}}return res}}).catch(()=>caches.match('index.html'))))}});
+""")
+print('built', len(clips), 'clips')

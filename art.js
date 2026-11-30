@@ -1,0 +1,193 @@
+/* Exercise illustrations: a small 2-bone IK stick figure, side view, facing right.
+   Each pose gives hip, torso angle (t, degrees, screen coords), hand/foot targets.
+   Near limbs are dark, far limbs (hand2/foot2) lighter. Two poses per move animate A <-> B. */
+(function () {
+  const TOR = 44, NECK = 15, HR = 9, UA = 26, FA = 24, TH = 30, SH = 30;
+  const rad = d => d * Math.PI / 180;
+  const add = (p, a, l) => [p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l];
+  const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+  function ik(a, target, l1, l2, pref) {
+    let d = dist(a, target);
+    const base = Math.atan2(target[1] - a[1], target[0] - a[0]);
+    if (d >= l1 + l2 - 0.01) { const j = add(a, base, l1); return [j, add(a, base, l1 + l2)]; }
+    d = Math.max(d, Math.abs(l1 - l2) + 0.01);
+    const ang = Math.acos((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d));
+    const j1 = add(a, base + ang, l1), j2 = add(a, base - ang, l1);
+    const pick = { fwd: (p, q) => p[0] >= q[0], back: (p, q) => p[0] <= q[0], up: (p, q) => p[1] <= q[1], down: (p, q) => p[1] >= q[1] }[pref || 'fwd'];
+    return [pick(j1, j2) ? j1 : j2, target];
+  }
+
+  // body straight from a foot (or knee) to a shoulder point
+  function plank(foot, sh, legLen = TH + SH) {
+    const L = dist(foot, sh), ux = (sh[0] - foot[0]) / L, uy = (sh[1] - foot[1]) / L;
+    const hip = [foot[0] + ux * legLen, foot[1] + uy * legLen];
+    return { hip, t: Math.atan2(sh[1] - hip[1], sh[0] - hip[0]) * 180 / Math.PI };
+  }
+  // shoulder on a circle of radius r around foot at height y (in front)
+  function shAt(foot, y, r = TOR + TH + SH) { const dy = y - foot[1]; return [foot[0] + Math.sqrt(Math.max(0, r * r - dy * dy)), y]; }
+
+  function solve(p) {
+    const hip = p.hip, t = rad(p.t);
+    const sh = add(hip, t, TOR);
+    const head = add(sh, t + rad(p.head || 0), NECK);
+    const [el, hand] = ik(sh, p.hand, UA, FA, p.e || 'back');
+    const [el2, hand2] = ik(sh, p.hand2 || p.hand, UA, FA, p.e2 || p.e || 'back');
+    const [kn, foot] = ik(hip, p.foot, TH, SH, p.k || 'fwd');
+    const [kn2, foot2] = ik(hip, p.foot2 || p.foot, TH, SH, p.k2 || p.k || 'fwd');
+    return { hip, sh, head, el, hand, el2, hand2, kn, foot, kn2, foot2 };
+  }
+
+  const STAND = { hip: [100, 90], t: -90, hand: [103, 95], foot: [100, 150], foot2: [96, 150] };
+  const HB = { hip: [100, 106], t: -90, hand: [104, 16], foot: [86, 146], k: 'fwd' };            // hang bottom
+  const HT = { hip: [100, 74], t: -88, hand: [104, 16], foot: [88, 124], e: 'down' };            // hang top
+  const BAR = { bar: [62, 150, 14] };
+  const RAIL_ROW = { rail: [118, 198, 88] };
+  const RAIL_DIP = { rail: [108, 192, 96] };
+  const o = (...a) => Object.assign({}, ...a);
+
+  const pushTop = o(plank([58, 150], [149, 100]), { hand: [148, 150], foot: [58, 150] });
+  const pushBot = o(plank([58, 150], shAt([58, 150], 136)), { hand: [148, 150], foot: [58, 150], e: 'up' });
+  const knTop = o(plank([86, 150], [144, 104], TH), { hand: [148, 150], foot: [60, 140], k: 'down' });
+  const knBot = o(plank([86, 150], shAt([86, 150], 136, TOR + TH), TH), { hand: [148, 150], foot: [60, 140], k: 'down', e: 'up' });
+  const incTop = o(plank([56, 150], [121, 69]), { hand: [160, 100], foot: [56, 150] });
+  const incBot = o(plank([56, 150], shAt([56, 150], 92)), { hand: [160, 100], foot: [56, 150], e: 'up' });
+  const defTop = o(plank([62, 150], shAt([62, 150], 86)), { hand: [148, 134], foot: [62, 150] });
+  const defBot = o(plank([62, 150], shAt([62, 150], 140)), { hand: [148, 134], foot: [62, 150], e: 'up' });
+  const decTop = o(plank([46, 120], [148, 100]), { hand: [148, 150], foot: [46, 120] });
+  const decBot = o(plank([46, 120], shAt([46, 120], 136)), { hand: [148, 150], foot: [46, 120], e: 'up' });
+  const rowB = o(plank([40, 150], [141, 127]), { hand: [152, 88], foot: [40, 150], e: 'down' });
+  const rowT = o(plank([40, 150], shAt([40, 150], 98)), { hand: [152, 88], foot: [40, 150], e: 'down' });
+  const ferB = o(plank([30, 118], shAt([30, 118], 128)), { hand: [152, 88], foot: [30, 118], e: 'down' });
+  const ferT = o(plank([30, 118], shAt([30, 118], 100)), { hand: [152, 88], foot: [30, 118], e: 'down' });
+  const dipT = { hip: [130, 89], t: -80, hand: [140, 96], foot: [112, 140], k: 'fwd' };
+  const dipB = { hip: [118, 132], t: -72, hand: [140, 96], foot: [100, 150], k: 'fwd', e: 'back' };
+  const pikeT = { hip: [106, 80], t: 55, hand: [150, 150], foot: [74, 150], head: 10 };
+  const pikeB = { hip: [112, 92], t: 62, hand: [150, 150], foot: [74, 150], e: 'up', head: 10 };
+  const sqB = { hip: [84, 118], t: -62, hand: [142, 82], foot: [100, 150], foot2: [96, 150], e: 'down' };
+  const hingeA = o(STAND, { hand: [104, 90], e: 'back' });
+  const hingeB = { hip: [84, 94], t: -20, hand: [88, 92], foot: [100, 150], foot2: [96, 150], e: 'up' };
+
+  const POSES = {
+    'dead-hang': [HB, o(HB, { hip: [100, 104] })], 'scap-pull': [o(HB, { hip: [100, 108] }), o(HB, { hip: [100, 100] })],
+    'neg-pullup': [HT, HB], 'pullup': [HB, HT], 'weighted-pullup': [HB, HT],
+    'assisted-pullup': [o(HB, { foot2: [74, 112], k2: 'fwd' }), o(HT, { foot2: [74, 112] })],
+    'bent-row': [{ hip: [104, 134], t: -18, hand: [152, 88], foot: [80, 150], k: 'up', e: 'down' }, { hip: [104, 122], t: -38, hand: [152, 88], foot: [80, 150], k: 'up', e: 'down' }],
+    'inv-row': [rowB, rowT], 'fe-row': [ferB, ferT],
+    'db-row': [{ hip: [82, 98], t: -12, hand: [124, 140], hand2: [152, 112], e2: 'back', foot: [72, 150], foot2: [62, 150] },
+               { hip: [82, 98], t: -12, hand: [104, 106], hand2: [152, 112], e: 'up', e2: 'back', foot: [72, 150], foot2: [62, 150] }],
+    'incline-pushup': [incTop, incBot], 'knee-pushup': [knTop, knBot], 'pushup': [pushTop, pushBot],
+    'deficit-pushup': [defTop, defBot], 'decline-pushup': [decTop, decBot],
+    'bench-dip': [{ hip: [96, 108], t: -96, hand: [80, 110], foot: [156, 150], k: 'up' }, { hip: [98, 138], t: -100, hand: [80, 110], foot: [156, 150], k: 'up', e: 'back' }],
+    'dip-hold': [dipT, o(dipT, { hip: [130, 90] })], 'neg-dip': [dipT, dipB], 'dip': [dipT, dipB], 'weighted-dip': [dipT, dipB],
+    'incline-pike': [o(pikeT, { hand: [150, 134] }), o(pikeB, { hand: [150, 134], hip: [112, 86] })],
+    'pike-pushup': [pikeT, pikeB],
+    'elevated-pike': [{ hip: [104, 72], t: 78, hand: [118, 150], foot: [56, 108], head: 8 }, { hip: [102, 82], t: 80, hand: [118, 150], foot: [56, 108], k: 'up', e: 'back', head: 8 }],
+    'db-press': [o(STAND, { hand: [110, 44], e: 'down' }), o(STAND, { hand: [101, -4] })],
+    'wall-hs': [{ hip: [154, 57], t: 95, hand: [150, 150], foot: [164, -2] }, { hip: [154, 58], t: 95, hand: [150, 150], foot: [164, -2] }],
+    'box-squat': [STAND, o(sqB, { hip: [80, 114] })], 'squat': [STAND, sqB],
+    'goblet-squat': [o(STAND, { hand: [112, 64], e: 'down' }), o(sqB, { hand: [118, 94] })],
+    'tempo-squat': [o(STAND, { hand: [112, 64], e: 'down' }), o(sqB, { hand: [118, 94] })],
+    'supported-split': [{ hip: [96, 94], t: -90, hand: [126, 96], hand2: [98, 98], foot: [120, 150], foot2: [66, 148], k2: 'down' },
+                        { hip: [94, 122], t: -88, hand: [126, 96], hand2: [96, 126], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
+    'split-squat': [{ hip: [96, 94], t: -90, hand: [98, 98], foot: [120, 150], foot2: [66, 148], k2: 'down' },
+                    { hip: [94, 122], t: -88, hand: [96, 126], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
+    'db-split': [{ hip: [96, 94], t: -90, hand: [99, 100], foot: [120, 150], foot2: [66, 148], k2: 'down' },
+                 { hip: [94, 122], t: -88, hand: [97, 128], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
+    'bulgarian': [{ hip: [98, 94], t: -90, hand: [100, 99], foot: [124, 150], foot2: [52, 114], k2: 'down' },
+                  { hip: [92, 120], t: -86, hand: [95, 126], foot: [124, 150], foot2: [52, 114], k2: 'down' }],
+    'hip-hinge': [hingeA, hingeB],
+    'kb-rdl': [o(STAND, { hand: [104, 96] }), { hip: [84, 96], t: -25, hand: [126, 128], foot: [100, 150], foot2: [96, 150] }],
+    'sl-rdl': [o(STAND, { hand: [104, 96], foot2: [92, 146] }), { hip: [88, 94], t: -10, hand: [133, 136], foot: [100, 150], foot2: [32, 86], k2: 'down' }],
+    'wu-jacks': [o(STAND, { foot2: [92, 150] }), o(STAND, { hand: [122, 4], hand2: [80, 4], foot2: [90, 150] })],
+    'wu-arms': [o(STAND, { hand: [150, 46] }), o(STAND, { hand: [101, -4] })],
+    'wu-scap': [pushTop, o(pushTop, plank([58, 150], [150, 106]))],
+    'wu-hips': [o(STAND, { hip: [94, 90] }), o(STAND, { hip: [106, 90] })],
+    'wu-gm': [o(STAND, { hand: [104, 50], e: 'down' }), o(hingeB, { hand: [130, 66], e: 'down' })],
+    'wu-squat': [STAND, { hip: [92, 130], t: -70, hand: [120, 122], foot: [104, 150], foot2: [100, 150], e: 'down' }],
+  };
+
+  const PROPS = {
+    'dead-hang': BAR, 'scap-pull': BAR, 'neg-pullup': BAR, 'pullup': BAR, 'assisted-pullup': o(BAR, { chair: [52, 86, 112] }),
+    'weighted-pullup': o(BAR, { wt: 'feet' }),
+    'bent-row': RAIL_ROW, 'inv-row': RAIL_ROW, 'fe-row': o(RAIL_ROW, { chair: [10, 46, 118] }), 'db-row': { chair: [134, 186, 112], wt: 'hand' },
+    'incline-pushup': { rail: [140, 200, 100] }, 'deficit-pushup': { par: [148, 134] }, 'decline-pushup': { chair: [24, 60, 120] },
+    'bench-dip': { chair: [36, 84, 110] }, 'dip-hold': RAIL_DIP, 'neg-dip': RAIL_DIP, 'dip': RAIL_DIP, 'weighted-dip': o(RAIL_DIP, { wt: 'feet' }),
+    'incline-pike': { par: [150, 134] }, 'elevated-pike': { chair: [30, 72, 108] }, 'db-press': { wt: 'hand' }, 'wall-hs': { wall: 172 },
+    'box-squat': { chair: [46, 80, 116] }, 'goblet-squat': { wt: 'kbhand' }, 'tempo-squat': { wt: 'kbhand' },
+    'supported-split': { rail: [116, 196, 96] }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
+    'kb-rdl': { wt: 'kbhand' }, 'sl-rdl': { wt: 'kbhand' },
+  };
+
+  const f = n => n.toFixed(1);
+  const line = (a, b, c, w) => `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  const poly = (pts, c, w) => `<polyline points="${pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+  function propsSvg(pr) {
+    let s = '';
+    const P = 'var(--prop)';
+    if (pr.bar) { const [a, b, y] = pr.bar; s += line([a, y], [b, y], P, 5) + line([a, y], [a, 150], P, 3) + line([b, y], [b, 150], P, 3); }
+    if (pr.rail) { const [a, b, y] = pr.rail; s += line([a, y], [b, y], P, 5) + line([a + 6, y], [a + 6, 150], P, 3) + line([b - 6, y], [b - 6, 150], P, 3); }
+    if (pr.chair) { const [a, b, y] = pr.chair; s += `<rect x="${a}" y="${y}" width="${b - a}" height="6" rx="2" fill="${P}"/>` + line([a + 4, y], [a + 4, 150], P, 3) + line([b - 4, y], [b - 4, 150], P, 3); }
+    if (pr.par) { const [x, y] = pr.par; s += line([x - 12, y], [x + 12, y], P, 4) + line([x - 9, y], [x - 12, 150], P, 3) + line([x + 9, y], [x + 12, 150], P, 3); }
+    if (pr.wall) s += `<rect x="${pr.wall}" y="-14" width="10" height="164" fill="${P}" opacity=".55"/>`;
+    return s;
+  }
+  function weightSvg(kind, j) {
+    const A = 'var(--accent)';
+    if (!kind) return '';
+    if (kind === 'feet') { const p = [(j.foot[0] + j.foot2[0]) / 2, Math.max(j.foot[1], j.foot2[1]) + 2]; return dumbbell(p, A); }
+    if (kind === 'hand') return dumbbell([j.hand[0], j.hand[1] + 2], A);
+    if (kind === 'kbhand') return `<circle cx="${f(j.hand[0])}" cy="${f(j.hand[1] + 9)}" r="8" fill="${A}"/><path d="M${f(j.hand[0] - 5)} ${f(j.hand[1] + 3)} q5 -8 10 0" stroke="${A}" stroke-width="3" fill="none"/>`;
+    return '';
+  }
+  const dumbbell = (p, c) => `<rect x="${f(p[0] - 11)}" y="${f(p[1] - 3)}" width="22" height="6" rx="2" fill="${c}"/><rect x="${f(p[0] - 13)}" y="${f(p[1] - 7)}" width="6" height="14" rx="2" fill="${c}"/><rect x="${f(p[0] + 7)}" y="${f(p[1] - 7)}" width="6" height="14" rx="2" fill="${c}"/>`;
+
+  function figure(j, pr) {
+    const INK = 'var(--fig)', FAR = 'var(--figfar)';
+    return weightSvg(pr.wt === 'feet' ? 'feet' : null, j) +
+      poly([j.sh, j.el2, j.hand2], FAR, 6) + poly([j.hip, j.kn2, j.foot2], FAR, 7) +
+      poly([j.hip, j.kn, j.foot], INK, 7.5) + line(j.hip, j.sh, INK, 9) +
+      `<circle cx="${f(j.head[0])}" cy="${f(j.head[1])}" r="${HR}" fill="${INK}"/>` +
+      poly([j.sh, j.el, j.hand], INK, 6.5) + weightSvg(pr.wt !== 'feet' ? pr.wt : null, j);
+  }
+
+  function lerpJ(a, b, k) { const r = {}; for (const key in a) r[key] = [a[key][0] + (b[key][0] - a[key][0]) * k, a[key][1] + (b[key][1] - a[key][1]) * k]; return r; }
+  const cache = {};
+  function joints(id) {
+    if (cache[id]) return cache[id];
+    const p = POSES[id] || [STAND, STAND];
+    return (cache[id] = [solve(p[0]), solve(p[1])]);
+  }
+  function svgInner(id, k) {
+    const [A, B] = joints(id); const pr = PROPS[id] || {};
+    return `<line x1="0" y1="152" x2="220" y2="152" stroke="var(--prop)" stroke-width="3" opacity=".6"/>` + propsSvg(pr) + figure(lerpJ(A, B, k), pr);
+  }
+  // public: static svg (k = 0..1), or animated holder
+  const easeK = ph => { let k = ph < .5 ? ph * 2 : 2 - ph * 2; k = Math.min(1, Math.max(0, (k - .12) / .76)); return k * k * (3 - 2 * k); };
+  window.Art = {
+    has: id => !!POSES[id],
+    pose(id, k) { const [A, B] = joints(id); return { j: lerpJ(A, B, k), pr: PROPS[id] || {} }; },
+    easeK,
+    svg(id, k = 1, cls = '') {
+      return `<svg class="art ${cls}" viewBox="0 -16 220 172" role="img" aria-label="Exercise illustration" data-art="${id}">${svgInner(id, k)}</svg>`;
+    },
+    animate(root) {
+      // animate every svg[data-anim] currently in the DOM; one loop
+      if (Art._raf) return;
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const tick = (ts) => {
+        const els = document.querySelectorAll('svg[data-anim]');
+        if (!els.length) { Art._raf = 0; return; }
+        const period = 2600, ph = (ts % period) / period;
+        // ease: hold at ends
+        let k = easeK(ph);
+        if (reduce) k = 1;
+        els.forEach(el => { el.innerHTML = svgInner(el.dataset.art, k); });
+        Art._raf = requestAnimationFrame(tick);
+      };
+      Art._raf = requestAnimationFrame(tick);
+    },
+    _raf: 0,
+  };
+})();
