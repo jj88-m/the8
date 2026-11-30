@@ -846,5 +846,11 @@ load(); rebuildCatalog();
 EX.slots.forEach(sl => { if (!VAR[S.levels[sl.id]]) S.levels[sl.id] = ladder(sl.id)[0].id; });
 render();
 Sync.init();
-if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { } }
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  try {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !P && !window.__rl) { window.__rl = 1; location.reload(); } });
+  } catch (e) { }
+}
 }

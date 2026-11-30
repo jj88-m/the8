@@ -62,8 +62,9 @@
   const ferT = o(plank([30, 118], shAt([30, 118], 100)), { hand: [152, 88], foot: [30, 118], e: 'down' });
   const dipT = { hip: [131, 55], t: -82, hand: [139, 62], foot: [108, 98], k: 'fwd' };
   const dipB = { hip: [120, 92], t: -70, hand: [139, 62], foot: [94, 114], k: 'fwd', e: 'back' };
-  const pikeT = { hip: [106, 80], t: 55, hand: [150, 150], foot: [74, 150], head: 10 };
-  const pikeB = { hip: [112, 92], t: 62, hand: [150, 150], foot: [74, 150], e: 'up', head: 10 };
+  // pike: top = straight line hips→shoulders→hands; bottom = head travels in front of hands, elbows back
+  const pikeT = { hip: [100, 92], t: 38, hand: [174, 150], foot: [85, 150], head: 6 };
+  const pikeB = { hip: [112, 98], t: 48, hand: [174, 150], foot: [85, 150], e: 'up', head: 6 };
   const sqB = { hip: [84, 118], t: -62, hand: [142, 82], foot: [100, 150], foot2: [96, 150], e: 'down' };
   const hingeA = o(STAND, { hand: [104, 90], e: 'back' });
   const hingeB = { hip: [84, 94], t: -20, hand: [88, 92], foot: [100, 150], foot2: [96, 150], e: 'up' };
@@ -80,9 +81,9 @@
     'deficit-pushup': [defTop, defBot], 'decline-pushup': [decTop, decBot],
     'bench-dip': [{ hip: [96, 108], t: -96, hand: [80, 110], foot: [156, 150], k: 'up' }, { hip: [98, 138], t: -100, hand: [80, 110], foot: [156, 150], k: 'up', e: 'back' }],
     'dip-hold': [dipT, o(dipT, { hip: [131, 56] })], 'neg-dip': [dipT, dipB], 'dip': [dipT, dipB], 'weighted-dip': [dipT, dipB],
-    'incline-pike': [o(pikeT, { hand: [150, 134] }), o(pikeB, { hand: [150, 134], hip: [112, 86] })],
+    'incline-pike': [{ hip: [100, 92], t: 26.5, hand: [184, 134], foot: [85, 150], head: 6 }, { hip: [110, 94], t: 30, hand: [184, 134], foot: [85, 150], e: 'up', head: 6 }],
     'pike-pushup': [pikeT, pikeB],
-    'elevated-pike': [{ hip: [104, 72], t: 78, hand: [118, 150], foot: [56, 108], head: 8 }, { hip: [102, 82], t: 80, hand: [118, 150], foot: [56, 108], k: 'up', e: 'back', head: 8 }],
+    'elevated-pike': [{ hip: [106, 62], t: 80, hand: [119, 150], foot: [60, 100], head: 6 }, { hip: [108, 74], t: 80, hand: [119, 150], foot: [60, 100], e: 'up', head: 6 }],
     'db-press': [o(STAND, { hand: [110, 44], e: 'down' }), o(STAND, { hand: [101, -4] })],
     'wall-hs': [{ hip: [154, 57], t: 95, hand: [150, 150], foot: [164, -2] }, { hip: [154, 58], t: 95, hand: [150, 150], foot: [164, -2] }],
     'box-squat': [STAND, o(sqB, { hip: [80, 114] })], 'squat': [STAND, sqB],
@@ -113,7 +114,7 @@
     'bent-row': RAIL_ROW, 'inv-row': RAIL_ROW, 'fe-row': o(RAIL_ROW, { chair: [10, 46, 118] }), 'db-row': { chair: [134, 186, 112], wt: 'hand' },
     'incline-pushup': { rail: [140, 200, 100] }, 'deficit-pushup': { par: [148, 134] }, 'decline-pushup': { chair: [24, 60, 120] },
     'bench-dip': { chair: [36, 84, 110] }, 'dip-hold': RAIL_DIP, 'neg-dip': RAIL_DIP, 'dip': RAIL_DIP, 'weighted-dip': o(RAIL_DIP, { wt: 'feet' }),
-    'incline-pike': { par: [150, 134] }, 'elevated-pike': { chair: [30, 72, 108] }, 'db-press': { wt: 'hand' }, 'wall-hs': { wall: 172 },
+    'incline-pike': { par: [184, 134] }, 'elevated-pike': { chair: [36, 76, 100] }, 'db-press': { wt: 'hand' }, 'wall-hs': { wall: 172 },
     'box-squat': { chair: [46, 80, 116] }, 'goblet-squat': { wt: 'kbhand' }, 'tempo-squat': { wt: 'kbhand' },
     'supported-split': { rail: [116, 196, 96] }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
     'kb-rdl': { wt: 'kbhand' }, 'sl-rdl': { wt: 'kbhand' },

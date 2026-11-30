@@ -14,6 +14,7 @@
   const LEN = { ua: 26 * S, fa: 24 * S, th: 30 * S, sh: 30 * S };
   const LATERAL = new Set(['dead-hang', 'scap-pull', 'neg-pullup', 'assisted-pullup', 'pullup', 'weighted-pullup', 'db-press', 'wu-jacks']);
   const PUSHERS = new Set(['incline-pushup', 'knee-pushup', 'pushup', 'deficit-pushup', 'decline-pushup', 'wu-scap', 'incline-pike', 'pike-pushup', 'elevated-pike']);
+  const PIKE = new Set(['incline-pike', 'pike-pushup', 'elevated-pike']);
   const SQUATS = new Set(['box-squat', 'squat', 'goblet-squat', 'tempo-squat', 'wu-squat']);
   // two-bone IK in 3D: root A, target T, lengths, pole = preferred bend direction
   function ik3(A, T, l1, l2, pole, zbias = 0) {
@@ -147,7 +148,7 @@
         let pole;
         if (LAT) pole = new THREE.Vector3(0, -1, sg * 1.3);
         else pole = V(el, sg * 0.21).sub(S0);
-        const [E, Hd] = ik3(S0, Ht, LEN.ua, LEN.fa, pole, PUSH ? sg * 0.75 : 0);
+        const [E, Hd] = ik3(S0, Ht, LEN.ua, LEN.fa, pole, PIKE.has(state.vid) ? sg * 0.35 : PUSH ? sg * 0.75 : 0);
         const kpole = V(kn, sg * 0.13).sub(H0);
         const [K, Fo] = ik3(H0, Ft, LEN.th, LEN.sh, kpole, SQ ? sg * 0.35 : 0);
         place(body[s + 'ua'], S0, E); place(body[s + 'fa'], E, Hd); place(body[s + 'th'], H0, K); place(body[s + 'sh'], K, Fo);
