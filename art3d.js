@@ -20,7 +20,7 @@
   function ik3(A, T, l1, l2, pole, zbias = 0) {
     const d = new THREE.Vector3().subVectors(T, A); let L = d.length();
     const dh = d.clone().normalize();
-    if (L >= l1 + l2 - 1e-3) { const J = A.clone().addScaledVector(dh, l1); return [J, A.clone().addScaledVector(dh, l1 + l2)]; }
+    if (L >= (l1 + l2) * 0.93) { const J = A.clone().addScaledVector(dh, l1); return [J, A.clone().addScaledVector(dh, l1 + l2)]; }
     L = Math.max(L, Math.abs(l1 - l2) + 1e-3);
     const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
     let p = pole.clone().addScaledVector(dh, -pole.dot(dh)); if (p.lengthSq() < 1e-6) p.set(0, 0, 1); p.normalize();
@@ -44,6 +44,8 @@
       getPhase() { return state.phase; },
       isPlaying() { return state.playing; },
       onTick: null,
+      inspect(k) { poseBody(k); const P = m => body[m].position.toArray(); const o = { fwd: api._fwd.toArray(), lat: LATERAL.has(state.vid) };
+        for (const s of ['n', 'f']) Object.assign(o, { [s + 'sh']: P(s === 'n' ? 'shL' : 'shR'), [s + 'hp']: P(s === 'n' ? 'hipL' : 'hipR'), [s + 'el']: P(s + 'el'), [s + 'ha']: P(s + 'ha'), [s + 'kn']: P(s + 'kn'), [s + 'ft']: P(s + 'ft') }); return o; },
       ready: null,
     };
     let renderer, scene, camera, controls, body = {}, propsGroup, ro, mats;
@@ -77,6 +79,7 @@
         body: new THREE.MeshStandardMaterial({ color: dark ? 0xd9d6cf : 0x2b2f36, roughness: .55, metalness: .05 }),
         far: new THREE.MeshStandardMaterial({ color: dark ? 0x9fa4ad : 0x5a616c, roughness: .6 }),
         joint: new THREE.MeshStandardMaterial({ color: accent, roughness: .4 }),
+        front: new THREE.MeshStandardMaterial({ color: dark ? 0x4fb3c8 : 0x2a8fa6, roughness: .5 }),
         prop: new THREE.MeshStandardMaterial({ color: dark ? 0x6b737f : 0x9aa1aa, roughness: .45, metalness: .35 }),
         wood: new THREE.MeshStandardMaterial({ color: dark ? 0x7a6450 : 0xb89272, roughness: .8 }),
         wt: new THREE.MeshStandardMaterial({ color: accent, roughness: .35, metalness: .2 }),
@@ -111,12 +114,15 @@
       body.torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.6, 8, 20), B); body.torso.castShadow = true; scene.add(body.torso);
       body.pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.18, 6, 16), B); body.pelvis.castShadow = true; scene.add(body.pelvis);
       body.neck = seg(0.06, B); body.head = ball(0.17, B); body.nose = ball(0.045, J);
+      body.visor = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 12), mats.front); body.visor.scale.set(0.45, 0.55, 1.15); scene.add(body.visor);
+      body.chest = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 12), mats.front); body.chest.scale.set(0.3, 0.9, 1.25); scene.add(body.chest);
       body.shL = ball(0.085, J); body.shR = ball(0.085, J); body.hipL = ball(0.1, J); body.hipR = ball(0.1, J);
       for (const s of ['n', 'f']) {
         const M = s === 'n' ? B : F;
         body[s + 'ua'] = seg(0.07, M); body[s + 'fa'] = seg(0.06, M); body[s + 'th'] = seg(0.095, M); body[s + 'sh'] = seg(0.078, M);
         body[s + 'el'] = ball(0.075, J); body[s + 'kn'] = ball(0.09, J); body[s + 'ha'] = ball(0.065, M); body[s + 'ft'] = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.11), M);
         body[s + 'ft'].castShadow = true; scene.add(body[s + 'ft']);
+        body[s + 'kc'] = ball(0.05, mats.front); body[s + 'ec'] = ball(0.045, mats.front);
       }
     }
     function place(m, a, b) {
@@ -134,28 +140,38 @@
       const tdir = new THREE.Vector3().subVectors(sh, hip).normalize();
       body.pelvis.position.copy(hip); body.pelvis.quaternion.setFromUnitVectors(UP, new THREE.Vector3(0, 0, 1));
       const head = V(j.head, 0); place(body.neck, sh, head); body.head.position.copy(head);
-      const fwd = new THREE.Vector3(tdir.y, -tdir.x, 0); body.nose.position.copy(head).addScaledVector(fwd, 0.16);
+      const fwd = new THREE.Vector3(j.front[0], -j.front[1], 0); fwd.addScaledVector(tdir, -fwd.dot(tdir)).normalize(); api._fwd = fwd.clone(); body.nose.position.copy(head).addScaledVector(fwd, 0.16);
+      // front markers: face visor + chest plate so the front of the body is obvious from any angle
+      body.visor.position.copy(head).addScaledVector(fwd, 0.13).addScaledVector(tdir, 0.03); body.visor.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), fwd);
+      body.chest.position.copy(hip).addScaledVector(tdir, 0.62).addScaledVector(fwd, 0.13); body.chest.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), fwd);
       const shN = V(j.sh, 0.21), shF = V(j.sh, -0.21), hpN = V(j.hip, 0.12), hpF = V(j.hip, -0.12);
       body.shL.position.copy(shN); body.shR.position.copy(shF); body.hipL.position.copy(hpN); body.hipR.position.copy(hpF);
       const LAT = LATERAL.has(state.vid), PUSH = PUSHERS.has(state.vid), SQ = SQUATS.has(state.vid);
-      const grip = LAT && pr.bar ? 0.42 : PUSH && !pr.rail && !pr.par ? 0.27 : hz;
+      let grip = LAT ? 0.42 : PUSH && !pr.rail && !pr.par ? 0.27 : hz;
+      if (state.vid === 'wu-jacks') grip = 0.21 + 0.95 * Math.sin(Math.PI * Math.min(1, k * 1.0));
       const limbs = [['n', 1, j.el, j.hand, j.kn, j.foot], ['f', -1, j.el2, j.hand2, j.kn2, j.foot2]];
       for (const [s, sg, el, ha, kn, ft] of limbs) {
         const S0 = sg > 0 ? shN : shF, H0 = sg > 0 ? hpN : hpF;
         const fz = state.vid === 'wu-jacks' ? 0.13 + 0.32 * k : SQ ? 0.19 : 0.13;
         const Ht = V(ha, sg * grip), Ft = V(ft, sg * fz);
         // elbow pole: lateral (down & out) for hanging/pressing; 2D bend direction otherwise
-        let pole;
-        if (LAT) pole = new THREE.Vector3(0, -1, sg * 1.3);
-        else pole = V(el, sg * 0.21).sub(S0);
+        // elbows point back & toward the hips (or down & out when hanging/pressing overhead)
+        // elbow pole follows the 2D body-frame rule (back, slightly toward the hips; or down for holds)
+        let pole = new THREE.Vector3(j.ep[0], -j.ep[1], 0);
+        if (LAT) pole = tdir.clone().negate().add(new THREE.Vector3(0, 0, sg * 1.3));
         const [E, Hd] = ik3(S0, Ht, LEN.ua, LEN.fa, pole, PIKE.has(state.vid) ? sg * 0.35 : PUSH ? sg * 0.75 : 0);
-        const kpole = V(kn, sg * 0.13).sub(H0);
+        const kpole = fwd.clone(); // knees always bend toward the front of the body
         const [K, Fo] = ik3(H0, Ft, LEN.th, LEN.sh, kpole, SQ ? sg * 0.35 : 0);
         place(body[s + 'ua'], S0, E); place(body[s + 'fa'], E, Hd); place(body[s + 'th'], H0, K); place(body[s + 'sh'], K, Fo);
         body[s + 'el'].position.copy(E); body[s + 'ha'].position.copy(Hd); body[s + 'kn'].position.copy(K);
+        // toes point to the front, perpendicular to the shin; kneecap sits on the front of the knee
         const foot = body[s + 'ft']; const shin = new THREE.Vector3().subVectors(Fo, K).normalize();
-        const toe = new THREE.Vector3(-shin.y, shin.x, 0); if (toe.x < 0 && Math.abs(toe.x) > Math.abs(toe.y)) toe.negate();
-        foot.position.copy(Fo).addScaledVector(toe, 0.08); foot.rotation.set(0, 0, Math.atan2(toe.y, toe.x));
+        const toe = fwd.clone().addScaledVector(shin, -fwd.dot(shin)); if (toe.lengthSq() < 1e-4) toe.copy(fwd); toe.normalize();
+        foot.position.copy(Fo).addScaledVector(toe, 0.08); foot.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), toe);
+        // protrusion markers: kneecap = front of knee, olecranon = point of elbow (outside of the bend)
+        const tip = (J0, A, B, fallback) => { const m = new THREE.Vector3().addVectors(A, B).multiplyScalar(0.5); const v = new THREE.Vector3().subVectors(J0, m); if (v.length() < 0.03) v.copy(fallback); return v.normalize(); };
+        body[s + 'kc'].position.copy(K).addScaledVector(tip(K, H0, Fo, fwd), 0.085);
+        body[s + 'ec'].position.copy(E).addScaledVector(tip(E, S0, Hd, pole.clone().normalize()), 0.075);
         J[s] = { hand: Hd };
       }
       // weights follow hands

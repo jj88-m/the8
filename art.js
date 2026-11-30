@@ -7,17 +7,18 @@
   const add = (p, a, l) => [p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l];
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
-  function ik(a, target, l1, l2, pref) {
+  // Two-bone IK. pole = direction the joint (elbow/knee) must point, from the body's front/back.
+  // If the target is within 7% of full reach, the limb locks out straight (no fake micro-bends).
+  function ik(a, target, l1, l2, pole) {
     let d = dist(a, target);
     const base = Math.atan2(target[1] - a[1], target[0] - a[0]);
-    if (d >= l1 + l2 - 0.01) { const j = add(a, base, l1); return [j, add(a, base, l1 + l2)]; }
+    if (d >= (l1 + l2) * 0.93) { const j = add(a, base, l1); return [j, add(a, base, l1 + l2)]; }
     d = Math.max(d, Math.abs(l1 - l2) + 0.01);
     const ang = Math.acos((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d));
     const j1 = add(a, base + ang, l1), j2 = add(a, base - ang, l1);
-    const pick = { fwd: (p, q) => p[0] >= q[0], back: (p, q) => p[0] <= q[0], up: (p, q) => p[1] <= q[1], down: (p, q) => p[1] >= q[1] }[pref || 'fwd'];
-    return [pick(j1, j2) ? j1 : j2, target];
+    const dot = j => (j[0] - a[0]) * pole[0] + (j[1] - a[1]) * pole[1];
+    return [dot(j1) >= dot(j2) ? j1 : j2, target];
   }
-
   // body straight from a foot (or knee) to a shoulder point
   function plank(foot, sh, legLen = TH + SH) {
     const L = dist(foot, sh), ux = (sh[0] - foot[0]) / L, uy = (sh[1] - foot[1]) / L;
@@ -31,11 +32,17 @@
     const hip = p.hip, t = rad(p.t);
     const sh = add(hip, t, TOR);
     const head = add(sh, t + rad(p.head || 0), NECK);
-    const [el, hand] = ik(sh, p.hand, UA, FA, p.e || 'back');
-    const [el2, hand2] = ik(sh, p.hand2 || p.hand, UA, FA, p.e2 || p.e || 'back');
-    const [kn, foot] = ik(hip, p.foot, TH, SH, p.k || 'fwd');
-    const [kn2, foot2] = ik(hip, p.foot2 || p.foot, TH, SH, p.k2 || p.k || 'fwd');
-    return { hip, sh, head, el, hand, el2, hand2, kn, foot, kn2, foot2 };
+    // body frame: up = hips→shoulders, front = chest side (figure faces +x when upright)
+    // sup = lying face-up / chest facing the other way (rows, wall handstand)
+    const up = [Math.cos(t), Math.sin(t)], front = p.sup ? [up[1], -up[0]] : [-up[1], up[0]];
+    // knees always bend toward the front; elbows always point back and toward the hips
+    const kneePole = front;
+    const elbowPole = p.ep === 'down' ? [-up[0], -up[1]] : [-front[0] - up[0] * 0.6, -front[1] - up[1] * 0.6];
+    const [el, hand] = ik(sh, p.hand, UA, FA, elbowPole);
+    const [el2, hand2] = ik(sh, p.hand2 || p.hand, UA, FA, elbowPole);
+    const [kn, foot] = ik(hip, p.foot, TH, SH, kneePole);
+    const [kn2, foot2] = ik(hip, p.foot2 || p.foot, TH, SH, kneePole);
+    return { hip, sh, head, el, hand, el2, hand2, kn, foot, kn2, foot2, up, front, ep: [elbowPole[0], elbowPole[1]] };
   }
 
   const STAND = { hip: [100, 90], t: -90, hand: [103, 95], foot: [100, 150], foot2: [96, 150] };
@@ -56,16 +63,16 @@
   const defBot = o(plank([62, 150], shAt([62, 150], 140)), { hand: [148, 134], foot: [62, 150], e: 'up' });
   const decTop = o(plank([46, 120], [148, 100]), { hand: [148, 150], foot: [46, 120] });
   const decBot = o(plank([46, 120], shAt([46, 120], 136)), { hand: [148, 150], foot: [46, 120], e: 'up' });
-  const rowB = o(plank([40, 150], [141, 127]), { hand: [152, 88], foot: [40, 150], e: 'down' });
-  const rowT = o(plank([40, 150], shAt([40, 150], 98)), { hand: [152, 88], foot: [40, 150], e: 'down' });
-  const ferB = o(plank([30, 118], shAt([30, 118], 128)), { hand: [152, 88], foot: [30, 118], e: 'down' });
-  const ferT = o(plank([30, 118], shAt([30, 118], 100)), { hand: [152, 88], foot: [30, 118], e: 'down' });
+  const rowB = o(plank([40, 150], [143.1, 136.2]), { hand: [152, 88], foot: [40, 150], sup: 1 });
+  const rowT = o(plank([40, 150], shAt([40, 150], 98)), { hand: [152, 88], foot: [40, 150], sup: 1 });
+  const ferB = o(plank([30, 118], [132.9, 133.2]), { hand: [152, 88], foot: [30, 118], sup: 1 });
+  const ferT = o(plank([30, 118], shAt([30, 118], 100)), { hand: [152, 88], foot: [30, 118], sup: 1 });
   const dipT = { hip: [131, 55], t: -82, hand: [139, 62], foot: [108, 98], k: 'fwd' };
   const dipB = { hip: [120, 92], t: -70, hand: [139, 62], foot: [94, 114], k: 'fwd', e: 'back' };
   // pike: top = straight line hips→shoulders→hands; bottom = head travels in front of hands, elbows back
   const pikeT = { hip: [100, 92], t: 38, hand: [174, 150], foot: [85, 150], head: 6 };
   const pikeB = { hip: [112, 98], t: 48, hand: [174, 150], foot: [85, 150], e: 'up', head: 6 };
-  const sqB = { hip: [84, 118], t: -62, hand: [142, 82], foot: [100, 150], foot2: [96, 150], e: 'down' };
+  const sqB = { hip: [84, 118], t: -62, hand: [142, 82], foot: [100, 150], foot2: [96, 150], ep: 'down' };
   const hingeA = o(STAND, { hand: [104, 90], e: 'back' });
   const hingeB = { hip: [84, 94], t: -20, hand: [88, 92], foot: [100, 150], foot2: [96, 150], e: 'up' };
 
@@ -73,7 +80,7 @@
     'dead-hang': [HB, o(HB, { hip: [100, 108] })], 'scap-pull': [HB, o(HB, { hip: [100, 102] })],
     'neg-pullup': [HT, HB], 'pullup': [HB, HT], 'weighted-pullup': [HB, HT],
     'assisted-pullup': [o(HB, { foot2: [74, 112], k2: 'fwd' }), o(HT, { foot2: [74, 112] })],
-    'bent-row': [{ hip: [104, 134], t: -18, hand: [152, 88], foot: [80, 150], k: 'up', e: 'down' }, { hip: [104, 122], t: -38, hand: [152, 88], foot: [80, 150], k: 'up', e: 'down' }],
+    'bent-row': [{ hip: [104, 145], t: -10, hand: [152, 88], foot: [80, 150], sup: 1 }, { hip: [104, 122], t: -38, hand: [152, 88], foot: [80, 150], sup: 1 }],
     'inv-row': [rowB, rowT], 'fe-row': [ferB, ferT],
     'db-row': [{ hip: [82, 98], t: -12, hand: [124, 140], hand2: [152, 112], e2: 'back', foot: [72, 150], foot2: [62, 150] },
                { hip: [82, 98], t: -12, hand: [104, 106], hand2: [152, 112], e: 'up', e2: 'back', foot: [72, 150], foot2: [62, 150] }],
@@ -84,11 +91,11 @@
     'incline-pike': [{ hip: [100, 92], t: 26.5, hand: [184, 134], foot: [85, 150], head: 6 }, { hip: [110, 94], t: 30, hand: [184, 134], foot: [85, 150], e: 'up', head: 6 }],
     'pike-pushup': [pikeT, pikeB],
     'elevated-pike': [{ hip: [106, 62], t: 80, hand: [119, 150], foot: [60, 100], head: 6 }, { hip: [108, 74], t: 80, hand: [119, 150], foot: [60, 100], e: 'up', head: 6 }],
-    'db-press': [o(STAND, { hand: [110, 44], e: 'down' }), o(STAND, { hand: [101, -4] })],
-    'wall-hs': [{ hip: [154, 57], t: 95, hand: [150, 150], foot: [164, -2] }, { hip: [154, 58], t: 95, hand: [150, 150], foot: [164, -2] }],
+    'db-press': [o(STAND, { hand: [102, 26], ep: 'down' }), o(STAND, { hand: [101, -4] })],
+    'wall-hs': [{ hip: [154, 57], t: 95, hand: [150, 150], foot: [164, -2], sup: 1 }, { hip: [154, 58], t: 95, hand: [150, 150], foot: [164, -2], sup: 1 }],
     'box-squat': [STAND, o(sqB, { hip: [80, 114] })], 'squat': [STAND, sqB],
-    'goblet-squat': [o(STAND, { hand: [112, 64], e: 'down' }), o(sqB, { hand: [118, 94] })],
-    'tempo-squat': [o(STAND, { hand: [112, 64], e: 'down' }), o(sqB, { hand: [118, 94] })],
+    'goblet-squat': [o(STAND, { hand: [112, 64], ep: 'down' }), o(sqB, { hand: [118, 94] })],
+    'tempo-squat': [o(STAND, { hand: [112, 64], ep: 'down' }), o(sqB, { hand: [118, 94] })],
     'supported-split': [{ hip: [96, 94], t: -90, hand: [126, 96], hand2: [98, 98], foot: [120, 150], foot2: [66, 148], k2: 'down' },
                         { hip: [94, 122], t: -88, hand: [126, 96], hand2: [96, 126], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
     'split-squat': [{ hip: [96, 94], t: -90, hand: [98, 98], foot: [120, 150], foot2: [66, 148], k2: 'down' },
@@ -104,8 +111,8 @@
     'wu-arms': [o(STAND, { hand: [150, 46] }), o(STAND, { hand: [101, -4] })],
     'wu-scap': [pushTop, o(pushTop, plank([58, 150], [150, 106]))],
     'wu-hips': [o(STAND, { hip: [94, 90] }), o(STAND, { hip: [106, 90] })],
-    'wu-gm': [o(STAND, { hand: [104, 50], e: 'down' }), o(hingeB, { hand: [130, 66], e: 'down' })],
-    'wu-squat': [STAND, { hip: [92, 130], t: -70, hand: [120, 122], foot: [104, 150], foot2: [100, 150], e: 'down' }],
+    'wu-gm': [o(STAND, { hand: [96, 92] }), o(hingeB, { hand: [86, 94] })],
+    'wu-squat': [STAND, { hip: [92, 130], t: -70, hand: [120, 122], foot: [104, 150], foot2: [100, 150], ep: 'down' }],
   };
 
   const PROPS = {
@@ -144,16 +151,30 @@
   }
   const dumbbell = (p, c) => `<rect x="${f(p[0] - 11)}" y="${f(p[1] - 3)}" width="22" height="6" rx="2" fill="${c}"/><rect x="${f(p[0] - 13)}" y="${f(p[1] - 7)}" width="6" height="14" rx="2" fill="${c}"/><rect x="${f(p[0] + 7)}" y="${f(p[1] - 7)}" width="6" height="14" rx="2" fill="${c}"/>`;
 
+  // marker on the protruding side of a joint: kneecap (front of knee) / point of the elbow
+  function tipDot(J, A, B, fb) {
+    let vx = J[0] - (A[0] + B[0]) / 2, vy = J[1] - (A[1] + B[1]) / 2, L = Math.hypot(vx, vy);
+    if (L < 1.5) { vx = fb[0]; vy = fb[1]; L = Math.hypot(vx, vy) || 1; }
+    return `<circle cx="${f(J[0] + vx / L * 4.5)}" cy="${f(J[1] + vy / L * 4.5)}" r="2.6" fill="var(--mark, #2a8fa6)"/>`;
+  }
   function figure(j, pr) {
     const INK = 'var(--fig)', FAR = 'var(--figfar)';
     return weightSvg(pr.wt === 'feet' ? 'feet' : null, j) +
       poly([j.sh, j.el2, j.hand2], FAR, 6) + poly([j.hip, j.kn2, j.foot2], FAR, 7) +
-      poly([j.hip, j.kn, j.foot], INK, 7.5) + line(j.hip, j.sh, INK, 9) +
+      poly([j.hip, j.kn, j.foot], INK, 7.5) + line(j.hip, j.sh, INK, 9) + tipDot(j.kn, j.hip, j.foot, j.front) +
       `<circle cx="${f(j.head[0])}" cy="${f(j.head[1])}" r="${HR}" fill="${INK}"/>` +
-      poly([j.sh, j.el, j.hand], INK, 6.5) + weightSvg(pr.wt !== 'feet' ? pr.wt : null, j);
+      `<circle cx="${f(j.head[0] + j.front[0] * 6)}" cy="${f(j.head[1] + j.front[1] * 6)}" r="2.8" fill="var(--accent)"/>` +
+      poly([j.sh, j.el, j.hand], INK, 6.5) + tipDot(j.el, j.sh, j.hand, j.ep) + weightSvg(pr.wt !== 'feet' ? pr.wt : null, j);
   }
 
   function lerpJ(a, b, k) { const r = {}; for (const key in a) r[key] = [a[key][0] + (b[key][0] - a[key][0]) * k, a[key][1] + (b[key][1] - a[key][1]) * k]; return r; }
+  const SWING = new Set(['wu-jacks', 'wu-arms']);
+  function straighten(j) {
+    for (const [e, h] of [['el', 'hand'], ['el2', 'hand2']]) {
+      const dx = j[h][0] - j.sh[0], dy = j[h][1] - j.sh[1], L = Math.hypot(dx, dy) || 1;
+      j[e] = [j.sh[0] + dx / L * UA, j.sh[1] + dy / L * UA]; j[h] = [j.sh[0] + dx / L * (UA + FA), j.sh[1] + dy / L * (UA + FA)];
+    }
+  }
   const cache = {};
   function joints(id) {
     if (cache[id]) return cache[id];
@@ -162,13 +183,14 @@
   }
   function svgInner(id, k) {
     const [A, B] = joints(id); const pr = PROPS[id] || {};
-    return `<line x1="0" y1="152" x2="220" y2="152" stroke="var(--prop)" stroke-width="3" opacity=".6"/>` + propsSvg(pr) + figure(lerpJ(A, B, k), pr);
+    const j = lerpJ(A, B, k); if (SWING.has(id)) straighten(j);
+    return `<line x1="0" y1="152" x2="220" y2="152" stroke="var(--prop)" stroke-width="3" opacity=".6"/>` + propsSvg(pr) + figure(j, pr);
   }
   // public: static svg (k = 0..1), or animated holder
   const easeK = ph => { let k = ph < .5 ? ph * 2 : 2 - ph * 2; k = Math.min(1, Math.max(0, (k - .12) / .76)); return k * k * (3 - 2 * k); };
   window.Art = {
     has: id => !!POSES[id],
-    pose(id, k) { const [A, B] = joints(id); return { j: lerpJ(A, B, k), pr: PROPS[id] || {} }; },
+    pose(id, k) { const [A, B] = joints(id); const j = lerpJ(A, B, k); if (SWING.has(id)) straighten(j); return { j, pr: PROPS[id] || {} }; },
     easeK,
     svg(id, k = 1, cls = '') {
       return `<svg class="art ${cls}" viewBox="0 -16 220 172" role="img" aria-label="Exercise illustration" data-art="${id}">${svgInner(id, k)}</svg>`;
