@@ -11,6 +11,21 @@
     return loading;
   }
   const S = 0.02, FLOOR = 152; let UP = null;
+  const LEN = { ua: 26 * S, fa: 24 * S, th: 30 * S, sh: 30 * S };
+  const LATERAL = new Set(['dead-hang', 'scap-pull', 'neg-pullup', 'assisted-pullup', 'pullup', 'weighted-pullup', 'db-press', 'wu-jacks']);
+  const PUSHERS = new Set(['incline-pushup', 'knee-pushup', 'pushup', 'deficit-pushup', 'decline-pushup', 'wu-scap', 'incline-pike', 'pike-pushup', 'elevated-pike']);
+  const SQUATS = new Set(['box-squat', 'squat', 'goblet-squat', 'tempo-squat', 'wu-squat']);
+  // two-bone IK in 3D: root A, target T, lengths, pole = preferred bend direction
+  function ik3(A, T, l1, l2, pole, zbias = 0) {
+    const d = new THREE.Vector3().subVectors(T, A); let L = d.length();
+    const dh = d.clone().normalize();
+    if (L >= l1 + l2 - 1e-3) { const J = A.clone().addScaledVector(dh, l1); return [J, A.clone().addScaledVector(dh, l1 + l2)]; }
+    L = Math.max(L, Math.abs(l1 - l2) + 1e-3);
+    const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    let p = pole.clone().addScaledVector(dh, -pole.dot(dh)); if (p.lengthSq() < 1e-6) p.set(0, 0, 1); p.normalize();
+    if (zbias) { p.z += zbias; p.addScaledVector(dh, -p.dot(dh)).normalize(); }
+    return [A.clone().addScaledVector(dh, a).addScaledVector(p, h), T.clone()];
+  }
   const V = (p, z) => new THREE.Vector3((p[0] - 100) * S, (FLOOR - p[1]) * S, z);
   function cssColor(name, fb) { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v && !v.startsWith('light-dark') ? v : fb; }
   function isDark() { const t = document.documentElement.dataset.theme; if (t) return t === 'dark'; return matchMedia('(prefers-color-scheme: dark)').matches; }
@@ -23,6 +38,11 @@
       speed(s) { state.speed = s; },
       view(name) { api._view = name; setView(name); },
       dispose() { state.dead = true; },
+      setK(k) { state.playing = false; state.phase = k / 2; },
+      seek(ph) { state.phase = ((ph % 1) + 1) % 1; },
+      getPhase() { return state.phase; },
+      isPlaying() { return state.playing; },
+      onTick: null,
       ready: null,
     };
     let renderer, scene, camera, controls, body = {}, propsGroup, ro, mats;
@@ -59,7 +79,7 @@
         prop: new THREE.MeshStandardMaterial({ color: dark ? 0x6b737f : 0x9aa1aa, roughness: .45, metalness: .35 }),
         wood: new THREE.MeshStandardMaterial({ color: dark ? 0x7a6450 : 0xb89272, roughness: .8 }),
         wt: new THREE.MeshStandardMaterial({ color: accent, roughness: .35, metalness: .2 }),
-        wall: new THREE.MeshStandardMaterial({ color: dark ? 0x3b414b : 0xd8d2c6, roughness: 1, transparent: true, opacity: .8 }),
+        wall: new THREE.MeshStandardMaterial({ color: dark ? 0x3b414b : 0xd8d2c6, roughness: 1, transparent: true, opacity: .28, depthWrite: false }),
       };
       buildBody();
       propsGroup = new THREE.Group(); scene.add(propsGroup); buildProps();
@@ -105,7 +125,7 @@
     }
     function orient(m, a, b) { const d = new THREE.Vector3().subVectors(b, a); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); }
     function poseBody(k) {
-      const { j, pr } = Art.pose(state.vid, k);
+      const { j, pr } = Art.pose(state.vid, k); const J = {};
       const tight = pr.wt === 'kbhand';
       const hz = tight ? 0.07 : pr.bar ? 0.27 : pr.rail || pr.par ? 0.23 : 0.2;
       const sh = V(j.sh, 0), hip = V(j.hip, 0);
@@ -116,22 +136,33 @@
       const fwd = new THREE.Vector3(tdir.y, -tdir.x, 0); body.nose.position.copy(head).addScaledVector(fwd, 0.16);
       const shN = V(j.sh, 0.21), shF = V(j.sh, -0.21), hpN = V(j.hip, 0.12), hpF = V(j.hip, -0.12);
       body.shL.position.copy(shN); body.shR.position.copy(shF); body.hipL.position.copy(hpN); body.hipR.position.copy(hpF);
+      const LAT = LATERAL.has(state.vid), PUSH = PUSHERS.has(state.vid), SQ = SQUATS.has(state.vid);
+      const grip = LAT && pr.bar ? 0.42 : PUSH && !pr.rail && !pr.par ? 0.27 : hz;
       const limbs = [['n', 1, j.el, j.hand, j.kn, j.foot], ['f', -1, j.el2, j.hand2, j.kn2, j.foot2]];
       for (const [s, sg, el, ha, kn, ft] of limbs) {
         const S0 = sg > 0 ? shN : shF, H0 = sg > 0 ? hpN : hpF;
-        const E = V(el, sg * (hz + 0.21) / 2), Hd = V(ha, sg * hz), K = V(kn, sg * 0.13), Fo = V(ft, sg * 0.13);
+        const fz = state.vid === 'wu-jacks' ? 0.13 + 0.32 * k : SQ ? 0.19 : 0.13;
+        const Ht = V(ha, sg * grip), Ft = V(ft, sg * fz);
+        // elbow pole: lateral (down & out) for hanging/pressing; 2D bend direction otherwise
+        let pole;
+        if (LAT) pole = new THREE.Vector3(0, -1, sg * 1.3);
+        else pole = V(el, sg * 0.21).sub(S0);
+        const [E, Hd] = ik3(S0, Ht, LEN.ua, LEN.fa, pole, PUSH ? sg * 0.75 : 0);
+        const kpole = V(kn, sg * 0.13).sub(H0);
+        const [K, Fo] = ik3(H0, Ft, LEN.th, LEN.sh, kpole, SQ ? sg * 0.35 : 0);
         place(body[s + 'ua'], S0, E); place(body[s + 'fa'], E, Hd); place(body[s + 'th'], H0, K); place(body[s + 'sh'], K, Fo);
         body[s + 'el'].position.copy(E); body[s + 'ha'].position.copy(Hd); body[s + 'kn'].position.copy(K);
         const foot = body[s + 'ft']; const shin = new THREE.Vector3().subVectors(Fo, K).normalize();
         const toe = new THREE.Vector3(-shin.y, shin.x, 0); if (toe.x < 0 && Math.abs(toe.x) > Math.abs(toe.y)) toe.negate();
         foot.position.copy(Fo).addScaledVector(toe, 0.08); foot.rotation.set(0, 0, Math.atan2(toe.y, toe.x));
+        J[s] = { hand: Hd };
       }
       // weights follow hands
       if (propsGroup && propsGroup.userData.wt) {
         const W = propsGroup.userData.wt;
         if (W.kind === 'kb') W.m.position.copy(V(j.hand, 0)).add(new THREE.Vector3(0, -0.2, 0));
         if (W.kind === 'feet') W.m.position.copy(V([(j.foot[0] + j.foot2[0]) / 2, Math.max(j.foot[1], j.foot2[1]) - 6], 0));
-        if (W.kind === 'hand') { W.m.position.copy(V(j.hand, hz)); if (W.m2) W.m2.position.copy(V(j.hand2, -hz)); }
+        if (W.kind === 'hand') { W.m.position.copy(J.n.hand); if (W.m2) W.m2.position.copy(J.f.hand); }
       }
     }
 
@@ -158,7 +189,7 @@
       if (pr.rail) { const [a, b, y] = pr.rail; for (const z of [-0.23, 0.23]) { rod(new THREE.Vector3(X(a), Y(y), z), new THREE.Vector3(X(b), Y(y), z), 0.03, mats.prop); for (const x of [a + 6, b - 6]) rod(new THREE.Vector3(X(x), 0, z), new THREE.Vector3(X(x), Y(y), z), 0.035, mats.prop); } }
       if (pr.par) { const [x, y] = pr.par; for (const z of [-0.23, 0.23]) { rod(new THREE.Vector3(X(x - 12), Y(y), z), new THREE.Vector3(X(x + 12), Y(y), z), 0.025, mats.prop); rod(new THREE.Vector3(X(x - 10), Y(y), z), new THREE.Vector3(X(x - 13), 0, z), 0.02, mats.prop); rod(new THREE.Vector3(X(x + 10), Y(y), z), new THREE.Vector3(X(x + 13), 0, z), 0.02, mats.prop); } }
       if (pr.chair) { const [a, b, y] = pr.chair, w = X(b) - X(a), cx = (X(a) + X(b)) / 2, top = Y(y); box(w, 0.08, 0.6, mats.wood, cx, top - 0.04, 0); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.06, top - 0.08, 0.06, mats.wood, cx + sx * (w / 2 - 0.05), (top - 0.08) / 2, sz * 0.25); }
-      if (pr.wall) box(0.12, 3.4, 2.4, mats.wall, X(pr.wall) + 0.1, 1.7, 0);
+      if (pr.wall) { const w = box(0.06, 3.4, 1.6, mats.wall, X(pr.wall) + 0.1, 1.7, 0); w.castShadow = false; }
       if (pr.wt === 'kbhand') propsGroup.userData.wt = { kind: 'kb', m: kettlebell() };
       if (pr.wt === 'feet') propsGroup.userData.wt = { kind: 'feet', m: dumbbell() };
       if (pr.wt === 'hand') { const two = Math.hypot(j.hand[0] - j.hand2[0], j.hand[1] - j.hand2[1]) < 3; propsGroup.userData.wt = { kind: 'hand', m: dumbbell(), m2: two ? dumbbell() : null }; }
@@ -169,7 +200,8 @@
       if (state.dead || !host.isConnected) { try { controls.dispose(); renderer.dispose(); ro.disconnect(); } catch (e) { } return; }
       const dt = now - state.last; state.last = now;
       if (state.playing) state.phase = (state.phase + dt * state.speed / 2600) % 1;
-      poseBody(matchMedia('(prefers-reduced-motion: reduce)').matches && state.playing ? 1 : Art.easeK(state.phase));
+      poseBody(Art.easeK(state.phase));
+      if (api.onTick) try { api.onTick(state.phase, state.playing); } catch (e) { }
       controls.update(); renderer.render(scene, camera);
       requestAnimationFrame(loop);
     }

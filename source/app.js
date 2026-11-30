@@ -425,6 +425,7 @@ let G3 = null;
 function stage3d(vid) {
   if (!Art.has(vid)) return `<div class="stage">${art(vid)}</div>`;
   return `<div class="stage3d" data-v3="${vid}"><span class="s3hint">Drag to rotate · pinch to zoom</span>
+    <div class="s3scrub"><span class="tiny">Start</span><input type="range" min="0" max="1000" value="0" aria-label="Move through the exercise" data-scrub><span class="tiny">End</span></div>
     <div class="s3bar"><div class="seg" role="group" aria-label="Camera view">${[['side', 'Side'], ['front', 'Front'], ['three', '¾'], ['back', 'Back']].map(([k, l]) => `<button data-act="v3d" data-v="${k}" aria-pressed="${k === 'three'}">${l}</button>`).join('')}</div>
     <div class="row" style="gap:6px"><button class="btn sm" data-act="s3d" aria-label="Playback speed">1×</button><button class="btn sm icon" data-act="p3d" aria-label="Pause animation">❚❚</button></div></div></div>`;
 }
@@ -432,8 +433,16 @@ function mount3d(root) {
   const host = root && root.querySelector('.stage3d'); if (!host || host._m) return;
   if (G3) G3.dispose();
   const box = document.createElement('div'); box.className = 's3canvas'; host.prepend(box);
-  G3 = host._m = Art3D.mount(box, host.dataset.v3);
+  const m = G3 = host._m = Art3D.mount(box, host.dataset.v3);
+  const sc = host.querySelector('[data-scrub]'), pb = host.querySelector('[data-act=p3d]');
+  let drag = false;
+  m.onTick = (ph) => { if (!drag) sc.value = Math.round((ph < .5 ? ph * 2 : 2 - ph * 2) * 1000); };
+  const seek = () => { m.play(false); setPB(pb, false); m.seek(sc.value / 2000); };
+  sc.addEventListener('input', () => { drag = true; seek(); });
+  sc.addEventListener('change', () => { drag = false; });
+  ['pointerdown', 'touchstart'].forEach(ev => sc.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
 }
+function setPB(pb, playing) { if (!pb) return; pb.textContent = playing ? '❚❚' : '▶'; pb.setAttribute('aria-label', playing ? 'Pause animation' : 'Play animation'); pb.dataset.playing = playing ? '1' : '0'; }
 function ctl3(el) { const host = el.closest('.stage3d'); return host && host._m; }
 
 /* ============ sheets / toast ============ */
@@ -805,7 +814,7 @@ const A = {
     });
   },
   v3d: el => { const m = ctl3(el); if (!m) return; m.view(el.dataset.v); el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
-  p3d: el => { const m = ctl3(el); if (!m) return; const on = el.textContent !== '▶'; m.play(!on); el.textContent = on ? '▶' : '❚❚'; el.setAttribute('aria-label', on ? 'Play animation' : 'Pause animation'); },
+  p3d: el => { const m = ctl3(el); if (!m) return; const next = !m.isPlaying(); m.play(next); setPB(el, next); },
   s3d: el => { const m = ctl3(el); if (!m) return; const seq = { '1×': ['½×', .5], '½×': ['¼×', .25], '¼×': ['1×', 1] }[el.textContent]; el.textContent = seq[0]; m.speed(seq[1]); },
   phow: () => { const v = curV(); const sh = sheet(`<div class="row between"><h2>${esc(v.name)}</h2><button class="btn sm ghost" data-act="closesheet">Close</button></div>${stage3d(v.id)}<ol class="stack" style="padding-left:20px">${(v.steps || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>No steps added.</li>'}</ol>`); mount3d(sh); },
   pval: el => { const v = curV(); P.val = clamp(P.val + +el.dataset.d, 0, v.type === 'time' ? 600 : 200); renderPlayer(); },
