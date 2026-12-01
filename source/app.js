@@ -388,7 +388,7 @@ function vGuideSlot(slot) {
   const lad = ladder(slot);
   return `<div class="top"><button class="btn sm ghost" data-act="go" data-h="guide">‹ Guide</button><span class="chip">${esc(s.group)}</span></div>
   <h1>${esc(sel.name)}</h1><p class="muted small" style="margin:4px 0 10px">${esc(s.muscles)}</p>
-  ${stage3d(sel.id)}
+  ${stage3d(sel.id)}${muscleLine(sel.id)}
   <div class="row wrap" style="margin:10px 0"><span class="chip">${sel.type === 'time' ? sel.min + '–' + sel.max + ' s hold' : sel.min + '–' + sel.max + ' reps'}${sel.perSide ? ' each side' : ''}</span>${sel.load ? '<span class="chip">Weighted</span>' : ''}${(sel.equip || []).map(e => `<span class="chip ${hasEquip({ equip: [e] }) ? '' : 'hot'}">${esc(EQUIP[e])}</span>`).join('')}</div>
   <section class="card"><ol style="margin:0;padding-left:20px" class="stack">${sel.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
   <div class="row wrap" style="margin-top:14px"><button class="btn sm" data-act="playcue" data-v="${sel.id}">▶ Hear the cue</button>${sel.id !== cur.id ? `<button class="btn pri sm" data-act="setlevel" data-slot="${slot}" data-v="${sel.id}">Train this version</button>` : `<span class="chip ok">Your current level</span>`}</div></section>
@@ -427,8 +427,13 @@ function stage3d(vid, compact) {
   return `<div class="stage3d${compact ? ' compact' : ''}" data-v3="${vid}"><span class="s3hint">${compact ? '' : 'Drag to rotate · pinch to zoom'}</span>
     <span class="s3key"><i style="background:#d33a2c"></i>Main<i style="background:#f2925a"></i>Helpers</span>
     <div class="s3scrub"><span class="tiny">Start</span><input type="range" min="0" max="1000" value="0" aria-label="Move through the exercise" data-scrub><span class="tiny">End</span></div>
-    <div class="s3bar"><div class="seg" role="group" aria-label="Camera view">${[['side', 'Side'], ['front', 'Front'], ['three', '¾'], ['back', 'Back']].map(([k, l]) => `<button data-act="v3d" data-v="${k}" aria-pressed="${k === 'three'}">${l}</button>`).join('')}</div>
+    <div class="s3bar"><div class="seg" role="group" aria-label="Camera view">${[['focus', 'Muscles'], ['side', 'Side'], ['front', 'Front'], ['back', 'Back']].map(([k, l]) => `<button data-act="v3d" data-v="${k}" aria-pressed="${k === 'focus'}">${l}</button>`).join('')}</div>
     <div class="row" style="gap:6px"><button class="btn sm" data-act="s3d" aria-label="Playback speed">1×</button><button class="btn sm icon" data-act="p3d" aria-label="Pause animation">❚❚</button></div></div></div>`;
+}
+function muscleLine(vid) {
+  if (!window.Art3D || !Art3D.muscles) return '';
+  const m = Art3D.muscles(vid); if (!m.main.length && !m.help.length) return '';
+  return `<p class="mline small">${m.main.length ? `<span><i style="background:#d33a2c"></i><b>${m.main.join(', ')}</b></span>` : ''}${m.help.length ? `<span><i style="background:#f2925a"></i>${m.help.join(', ')}</span>` : ''}</p>`;
 }
 function mount3d(root) {
   const host = root && root.querySelector('.stage3d'); if (!host || host._m) return;
@@ -686,7 +691,7 @@ function renderPlayer() {
       <button class="btn big" data-act="pclose">Save &amp; exit — finish later</button>
       <p class="tiny muted" style="text-align:center">If you close the app or exit, your workout waits on the Today screen.</p>`;
   } else if (P.phase === 'warm') {
-    body = `${stage3d(p.id, true)}<p class="small muted">Warm-up</p><h1 class="pname">${esc(p.name)}</h1><p class="muted">${esc(p.cue)}</p>${ring(mmss(p.secs), 'remaining')}
+    body = `${stage3d(p.id, true)}${muscleLine(p.id)}<p class="small muted">Warm-up</p><h1 class="pname">${esc(p.name)}</h1><p class="muted">${esc(p.cue)}</p>${ring(mmss(p.secs), 'remaining')}
       <div class="row"><button class="btn grow" data-act="pskipwarm">Skip warm-up</button><button class="btn pri grow" data-act="pnextwarm">Next ›</button></div>`;
   } else if (P.phase === 'rest') {
     const nv = curV(), upNext = P.restIntoNext ? 'Up next' : 'Next set';
@@ -697,7 +702,7 @@ function renderPlayer() {
   } else if (v) {
     const sets = Array.from({ length: p.sets }, (_, k) => { const d = p.log[k]; return `<span class="${d ? 'dn' : k === P.set ? 'cur' : ''}">${d ? setText(v, d).replace('/side', '') : 'Set ' + (k + 1)}</span>`; }).join('');
     const last = lastSets(v.id);
-    const top = `${stage3d(v.id, true)}
+    const top = `${stage3d(v.id, true)}${muscleLine(v.id)}
       <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || 'My exercise')}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><button class="btn sm ghost" data-act="phow">How to</button></div>
       ${isTest() ? `<div class="card" style="margin:0;padding:12px;border-color:var(--accent)"><b>${v.type === 'time' ? 'Hang until your grip fails' : 'Max reps — to failure'}${v.perSide ? ' — each side' : ''}</b><p class="small muted">${v.id === 'dead-hang' ? 'No pull-ups yet is fine — this tells us where to start.' : v.id === 'sl-rdl' ? 'Bodyweight only — no weight. Count reps on your weaker leg.' : 'Go to true failure — keep going until you can’t complete one more rep with good form. Log 0 if you can’t do one.'}</p></div>` : `<div class="sets">${sets}</div>
       <p class="muted small">Target: <b style="color:var(--ink)">${v.type === 'time' ? v.min + '–' + v.max + ' s' : v.min + '–' + v.max + ' reps'}${v.perSide ? ' each side' : ''}</b>${last ? ' · last time ' + last.map(st => setText(v, st).replace('/side', '')).join(', ') : ''}</p>`}`;
@@ -821,7 +826,7 @@ const A = {
   v3d: el => { const m = ctl3(el); if (!m) return; m.view(el.dataset.v); el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   p3d: el => { const m = ctl3(el); if (!m) return; const next = !m.isPlaying(); m.play(next); setPB(el, next); },
   s3d: el => { const m = ctl3(el); if (!m) return; const seq = { '1×': ['½×', .5], '½×': ['¼×', .25], '¼×': ['1×', 1] }[el.textContent]; el.textContent = seq[0]; m.speed(seq[1]); },
-  phow: () => { const v = curV(); const sh = sheet(`<div class="row between"><h2>${esc(v.name)}</h2><button class="btn sm ghost" data-act="closesheet">Close</button></div>${stage3d(v.id)}<ol class="stack" style="padding-left:20px">${(v.steps || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>No steps added.</li>'}</ol>`); mount3d(sh); },
+  phow: () => { const v = curV(); const sh = sheet(`<div class="row between"><h2>${esc(v.name)}</h2><button class="btn sm ghost" data-act="closesheet">Close</button></div>${stage3d(v.id)}${muscleLine(v.id)}<ol class="stack" style="padding-left:20px">${(v.steps || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>No steps added.</li>'}</ol>`); mount3d(sh); },
   pval: el => { const v = curV(); P.val = clamp(P.val + +el.dataset.d, 0, v.type === 'time' ? 600 : 200); renderPlayer(); },
   pw: el => { P.w = Math.max(0, Math.round((P.w + +el.dataset.d * S.settings.inc) * 10) / 10); const w = $('#pwv'); if (w) w.textContent = fmtNum(P.w); },
   plog: () => logSet(P.val),

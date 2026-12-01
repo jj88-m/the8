@@ -28,22 +28,23 @@
     return [A.clone().addScaledVector(dh, a).addScaledVector(p, h), T.clone()];
   }
   // muscles worked: P = main (red), S = helpers (orange)
+  const FRONTM = new Set(['pecs', 'abs', 'fdelts', 'biceps', 'quads']);
   const SLOTMUS = {
     pullup: { P: ['lats', 'biceps'], S: ['traps', 'rdelts', 'forearms'] },
     row: { P: ['lats', 'traps'], S: ['biceps', 'rdelts', 'forearms'] },
     pushup: { P: ['pecs'], S: ['fdelts', 'triceps', 'abs'] },
     dip: { P: ['pecs', 'triceps'], S: ['fdelts'] },
-    pike: { P: ['fdelts', 'rdelts'], S: ['triceps', 'traps'] },
+    pike: { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps', 'rdelts'] },
     squat: { P: ['quads', 'glutes'], S: ['hamstrings', 'calves', 'abs'] },
     split: { P: ['quads', 'glutes'], S: ['hamstrings', 'calves'] },
     rdl: { P: ['hamstrings', 'glutes'], S: ['lowback', 'forearms'] },
   };
   const VARMUS = {
     'dead-hang': { P: ['forearms', 'lats'], S: ['biceps'] }, 'scap-pull': { P: ['lats', 'traps'], S: ['forearms'] },
-    'db-press': { P: ['fdelts', 'rdelts'], S: ['triceps', 'traps'] }, 'wall-hs': { P: ['fdelts', 'rdelts'], S: ['triceps', 'traps', 'abs'] },
+    'db-press': { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps', 'rdelts'] }, 'wall-hs': { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps', 'abs'] },
     'dip-hold': { P: ['triceps'], S: ['pecs', 'fdelts', 'abs'] }, 'bench-dip': { P: ['triceps'], S: ['fdelts', 'pecs'] },
     'hip-hinge': { P: ['hamstrings'], S: ['glutes', 'lowback'] },
-    'wu-jacks': { P: [], S: ['calves', 'fdelts', 'quads'] }, 'wu-arms': { P: ['fdelts', 'rdelts'], S: [] }, 'wu-scap': { P: [], S: ['traps', 'pecs'] },
+    'wu-jacks': { P: [], S: ['calves', 'sdelts', 'quads'] }, 'wu-arms': { P: ['fdelts', 'sdelts', 'rdelts'], S: [] }, 'wu-scap': { P: [], S: ['traps', 'pecs'] },
     'wu-hips': { P: [], S: ['abs', 'glutes'] }, 'wu-gm': { P: ['hamstrings'], S: ['lowback'] }, 'wu-squat': { P: [], S: ['quads', 'glutes'] },
   };
   function musclesFor(vid) { if (VARMUS[vid]) return VARMUS[vid]; const v = window.EXDATA && EXDATA.variants.find(x => x.id === vid); return (v && SLOTMUS[v.slot]) || { P: [], S: [] }; }
@@ -107,7 +108,7 @@
       };
       buildBody();
       propsGroup = new THREE.Group(); scene.add(propsGroup); buildProps();
-      setView(opts.view || 'three');
+      setView(opts.view || 'focus');
       ro = new ResizeObserver(resize); ro.observe(host); resize();
       requestAnimationFrame(loop);
     }
@@ -116,9 +117,23 @@
       if (!camera) return;
       const tgt = centerOf();
       const d = 6.4, el = 0.28;
-      const dir = { side: [0, el, 1], front: [1, el, 0], three: [0.75, 0.42, 0.85], top: [0.3, 1.6, 0.6], back: [-0.75, 0.42, 0.85] }[name] || [0.75, 0.42, 0.85];
-      const v = new THREE.Vector3(...dir).normalize().multiplyScalar(d);
+      const dir = { side: [0, el, 1], front: [1, el, 0], three: [0.75, 0.42, 0.85], top: [0.3, 1.6, 0.6], back: [-0.75, 0.42, 0.85] }[name];
+      const v = (dir ? new THREE.Vector3(...dir) : focusDir()).normalize().multiplyScalar(d);
       controls.target.copy(tgt); camera.position.copy(tgt).add(v); controls.update();
+    }
+    // Focus view: look at the side of the body where the main muscles are (front or back), 3/4 from the near side,
+    // dropping low when that side faces the floor (e.g. the chest in push-ups)
+    function focusDir() {
+      const { j } = Art.pose(state.vid, 0.5);
+      const t = Math.atan2(j.sh[1] - j.hip[1], j.sh[0] - j.hip[0]);
+      const tdir = new THREE.Vector3(Math.cos(t), -Math.sin(t), 0);
+      const f = new THREE.Vector3(j.front[0], -j.front[1], 0); f.addScaledVector(tdir, -f.dot(tdir)).normalize();
+      const m = musclesFor(state.vid); const list = m.P.length ? m.P : m.S;
+      const face = list.length && !FRONTM.has(list[0]) ? f.clone().negate() : f; // side of the first main muscle
+      const v = face.clone().add(new THREE.Vector3(0, 0, 0.85));
+      if (face.y < -0.5) { v.addScaledVector(new THREE.Vector3(tdir.x, 0, 0), 0.9); v.y = 0.04; } // muscles face the floor: look from low in front
+      else v.y = Math.min(0.55, Math.max(0.2, v.y + 0.3));
+      return v;
     }
     function centerOf() {
       const { j } = Art.pose(state.vid, 0.5); const pts = Object.values(j);
@@ -135,10 +150,10 @@
     function setC(m, a, b, r) { const d = new THREE.Vector3().subVectors(b, a), L = d.length() || 1e-3; m.position.copy(a).addScaledVector(d, .5); m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(UP, d.normalize()); }
     function buildBody() {
       const T = body;
-      T.pelvis = ell(); T.waist = ell(); T.ribs = ell(); T.abs = ell('abs'); T.neck = cyl(); T.head = ell(); T.nose = ell(null, 10); T.brow = ell(null, 12); T.jaw = ell(null, 14);
+      T.pelvis = ell(); T.waist = ell(); T.ribs = ell(); T.abs = ell(); for (let i = 0; i < 6; i++) T['ab' + i] = ell('abs', 14); T.neck = cyl(); T.head = ell(); T.nose = ell(null, 10); T.brow = ell(null, 12); T.jaw = ell(null, 14);
       for (const s of ['n', 'f']) {
         Object.assign(T, {
-          [s + 'pec']: ell('pecs'), [s + 'lat']: ell('lats'), [s + 'trap']: ell('traps'), [s + 'rhomb']: ell('traps'), [s + 'low']: ell('lowback'), [s + 'glute']: ell('glutes'),
+          [s + 'pec']: ell('pecs'), [s + 'obl']: ell('abs'), [s + 'sdelt']: ell('sdelts'), [s + 'fore2']: ell('forearms'), [s + 'vl']: ell('quads'), [s + 'vm']: ell('quads'), [s + 'ham2']: ell('hamstrings'), [s + 'calf2']: ell('calves'), [s + 'tri2']: ell('triceps'), [s + 'lat']: ell('lats'), [s + 'trap']: ell('traps'), [s + 'rhomb']: ell('traps'), [s + 'low']: ell('lowback'), [s + 'glute']: ell('glutes'),
           [s + 'fdelt']: ell('fdelts'), [s + 'rdelt']: ell('rdelts'), [s + 'hum']: cyl(), [s + 'bi']: ell('biceps'), [s + 'tri']: ell('triceps'), [s + 'elb']: ell(null, 12),
           [s + 'fore']: ell('forearms'), [s + 'wrist']: cyl(), [s + 'hand']: ell(null, 12),
           [s + 'femur']: cyl(), [s + 'quad']: ell('quads'), [s + 'ham']: ell('hamstrings'), [s + 'knee']: ell(null, 14), [s + 'tib']: cyl(), [s + 'calf']: ell('calves'), [s + 'foot']: ell(null, 14),
@@ -168,7 +183,8 @@
       setE(T.pelvis, at(0.04, -0.01, 0), fwd, tdir, [0.165, 0.15, 0.225]);
       setE(T.waist, at(0.3, 0, 0), fwd, tdir, [0.15, 0.21, 0.195]);
       setE(T.ribs, at(0.6, -0.01, 0), fwd, tdir, [0.175, 0.26, 0.245]);
-      setE(T.abs, at(0.32, 0.075, 0), fwd, tdir, [0.08, 0.2, 0.13]);
+      setE(T.abs, at(0.32, 0.06, 0), fwd, tdir, [0.07, 0.2, 0.11]);
+      for (let i = 0; i < 6; i++) setE(T['ab' + i], at(0.2 + Math.floor(i / 2) * 0.11, 0.105, (i % 2 ? 1 : -1) * 0.042), fwd, tdir, [0.034, 0.05, 0.038]);
       const hdir = new THREE.Vector3().subVectors(head, sh).normalize();
       setC(T.neck, sh.clone().addScaledVector(tdir, -0.02), head, 0.068);
       const hf = perp(fwd, hdir, fwd);
@@ -191,6 +207,8 @@
         const S0 = V(j.sh, sg * 0.25), H0 = V(j.hip, sg * 0.11);
         setE(T[s + 'fdelt'], S0.clone().addScaledVector(fwd, 0.04).addScaledVector(Z, sg * 0.02), fwd, tdir, [0.085, 0.105, 0.09]);
         setE(T[s + 'rdelt'], S0.clone().addScaledVector(fwd, -0.04).addScaledVector(Z, sg * 0.02), fwd, tdir, [0.085, 0.105, 0.09]);
+        setE(T[s + 'sdelt'], S0.clone().addScaledVector(Z, sg * 0.06).addScaledVector(tdir, -0.01), fwd, tdir, [0.07, 0.1, 0.06]);
+        setE(T[s + 'obl'], at(0.3, 0.02, sg * 0.135), fwd, tdir, [0.065, 0.16, 0.05]);
         // arm (elbows point back toward the hips, or down & out when hanging/pressing)
         const fz = state.vid === 'wu-jacks' ? 0.12 + 0.32 * k : SQ ? 0.2 : 0.12;
         const Ht = V(ha, sg * grip), Ft = V(ft, sg * fz);
@@ -203,10 +221,13 @@
         const armFront = perp(elbTip.lengthSq() > 4e-4 ? elbTip.clone().negate() : fwd, ua, fwd); // biceps side = inside of the bend
         setC(T[s + 'hum'], S0, E, 0.06);
         setE(T[s + 'bi'], S0.clone().lerp(E, 0.55).addScaledVector(armFront, 0.035), armFront, ua, [0.06, 0.15, 0.058]);
-        setE(T[s + 'tri'], S0.clone().lerp(E, 0.42).addScaledVector(armFront, -0.035), armFront, ua, [0.066, 0.17, 0.064]);
+        const armSide = new THREE.Vector3().crossVectors(ua, armFront).normalize(); if (armSide.z * sg < 0) armSide.negate();
+        setE(T[s + 'tri'], S0.clone().lerp(E, 0.45).addScaledVector(armFront, -0.04).addScaledVector(armSide, 0.018), armFront, ua, [0.05, 0.16, 0.05]);
+        setE(T[s + 'tri2'], S0.clone().lerp(E, 0.55).addScaledVector(armFront, -0.04).addScaledVector(armSide, -0.02), armFront, ua, [0.045, 0.14, 0.045]);
         setE(T[s + 'elb'], E, armFront, ua, [0.058, 0.058, 0.058]);
         const foreFront = perp(armFront, fa, fwd);
-        setE(T[s + 'fore'], E.clone().lerp(Hd, 0.32).addScaledVector(foreFront, 0.01), foreFront, fa, [0.064, 0.15, 0.06]);
+        setE(T[s + 'fore'], E.clone().lerp(Hd, 0.3).addScaledVector(foreFront, 0.022), foreFront, fa, [0.05, 0.15, 0.055]);
+        setE(T[s + 'fore2'], E.clone().lerp(Hd, 0.3).addScaledVector(foreFront, -0.022), foreFront, fa, [0.048, 0.14, 0.05]);
         setC(T[s + 'wrist'], E.clone().lerp(Hd, 0.45), Hd, 0.042);
         setE(T[s + 'hand'], Hd.clone().addScaledVector(fa, 0.04), foreFront, fa, [0.032, 0.075, 0.05]);
         // leg
@@ -214,12 +235,18 @@
         const kneeTip = new THREE.Vector3().subVectors(K, H0.clone().add(Fo).multiplyScalar(.5));
         const legFront = perp(kneeTip.lengthSq() > 4e-4 ? kneeTip : fwd, th, fwd); // quads/kneecap side
         setC(T[s + 'femur'], H0, K, 0.085);
-        setE(T[s + 'quad'], H0.clone().lerp(K, 0.5).addScaledVector(legFront, 0.035), legFront, th, [0.095, 0.26, 0.098]);
-        setE(T[s + 'ham'], H0.clone().lerp(K, 0.45).addScaledVector(legFront, -0.04), legFront, th, [0.08, 0.24, 0.085]);
+        const legSide = new THREE.Vector3().crossVectors(th, legFront).normalize(); if (legSide.z * sg < 0) legSide.negate();
+        setE(T[s + 'quad'], H0.clone().lerp(K, 0.45).addScaledVector(legFront, 0.05), legFront, th, [0.06, 0.25, 0.06]);
+        setE(T[s + 'vl'], H0.clone().lerp(K, 0.5).addScaledVector(legFront, 0.02).addScaledVector(legSide, 0.045), legFront, th, [0.065, 0.23, 0.06]);
+        setE(T[s + 'vm'], H0.clone().lerp(K, 0.75).addScaledVector(legFront, 0.03).addScaledVector(legSide, -0.045), legFront, th, [0.055, 0.11, 0.055]);
+        setE(T[s + 'ham'], H0.clone().lerp(K, 0.45).addScaledVector(legFront, -0.045).addScaledVector(legSide, 0.03), legFront, th, [0.06, 0.23, 0.06]);
+        setE(T[s + 'ham2'], H0.clone().lerp(K, 0.48).addScaledVector(legFront, -0.045).addScaledVector(legSide, -0.03), legFront, th, [0.058, 0.22, 0.058]);
         const shinFront = perp(legFront, sn, fwd);
         setE(T[s + 'knee'], K.clone().addScaledVector(shinFront.clone().add(legFront).normalize(), 0.015), legFront, th, [0.075, 0.078, 0.075]);
         setC(T[s + 'tib'], K, Fo, 0.055);
-        setE(T[s + 'calf'], K.clone().lerp(Fo, 0.32).addScaledVector(shinFront, -0.035), shinFront, sn, [0.07, 0.15, 0.066]);
+        const shinSide = new THREE.Vector3().crossVectors(sn, shinFront).normalize(); if (shinSide.z * sg < 0) shinSide.negate();
+        setE(T[s + 'calf'], K.clone().lerp(Fo, 0.3).addScaledVector(shinFront, -0.04).addScaledVector(shinSide, 0.022), shinFront, sn, [0.05, 0.14, 0.048]);
+        setE(T[s + 'calf2'], K.clone().lerp(Fo, 0.33).addScaledVector(shinFront, -0.04).addScaledVector(shinSide, -0.024), shinFront, sn, [0.052, 0.13, 0.05]);
         const toe = perp(fwd, sn, fwd);
         setE(T[s + 'foot'], Fo.clone().addScaledVector(toe, 0.07).addScaledVector(sn, 0.02), sn, toe, [0.045, 0.14, 0.06]);
         J[s] = { hand: Hd };
@@ -262,7 +289,7 @@
       if (pr.wt === 'kbhand') propsGroup.userData.wt = { kind: 'kb', m: kettlebell() };
       if (pr.wt === 'feet') propsGroup.userData.wt = { kind: 'feet', m: dumbbell() };
       if (pr.wt === 'hand') { const two = Math.hypot(j.hand[0] - j.hand2[0], j.hand[1] - j.hand2[1]) < 3; propsGroup.userData.wt = { kind: 'hand', m: dumbbell(), m2: two ? dumbbell() : null }; }
-      if (camera) setView(api._view || 'three');
+      if (camera) setView(api._view || 'focus');
     }
 
     function loop(now) {
@@ -282,5 +309,6 @@
       requestAnimationFrame(loop);
     }
   }
-  window.Art3D = { mount, preload: loadThree };
+  const MNAMES = { pecs: 'Chest', lats: 'Lats', traps: 'Traps & upper back', lowback: 'Lower back', glutes: 'Glutes', abs: 'Abs & core', fdelts: 'Front shoulders', sdelts: 'Side shoulders', rdelts: 'Rear shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms & grip', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
+  window.Art3D = { mount, preload: loadThree, muscles: vid => { const m = musclesFor(vid); return { main: m.P.map(x => MNAMES[x]), help: m.S.map(x => MNAMES[x]) }; } };
 })();
