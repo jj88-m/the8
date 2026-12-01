@@ -310,5 +310,5 @@
     }
   }
   const MNAMES = { pecs: 'Chest', lats: 'Lats', traps: 'Traps & upper back', lowback: 'Lower back', glutes: 'Glutes', abs: 'Abs & core', fdelts: 'Front shoulders', sdelts: 'Side shoulders', rdelts: 'Rear shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms & grip', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
-  window.Art3D = { mount, preload: loadThree, muscles: vid => { const m = musclesFor(vid); return { main: m.P.map(x => MNAMES[x]), help: m.S.map(x => MNAMES[x]) }; } };
+  window.Art3D = { mount, preload: loadThree, raw: vid => musclesFor(vid), names: MNAMES, muscles: vid => { const m = musclesFor(vid); return { main: m.P.map(x => MNAMES[x]), help: m.S.map(x => MNAMES[x]) }; } };
 })();

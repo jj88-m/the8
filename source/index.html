@@ -23,7 +23,7 @@
 --bg:light-dark(#f6f4ef,#121417);--card:light-dark(#ffffff,#1c1f24);--card2:light-dark(#eeebe4,#252931);
 --ink:light-dark(#15171b,#eeece7);--muted:light-dark(#646973,#9aa0aa);--line:light-dark(#dedad1,#2d323a);
 --accent:#ff5a36;--accent-ink:#fff;--ok:light-dark(#1f8a5b,#4cc38a);--warn:light-dark(#b25e00,#f0a54a);
---prop:light-dark(#a3a9b1,#5d6570);--mark:light-dark(#2a8fa6,#4fb3c8);--fig:var(--ink);--figfar:light-dark(#a7adb6,#5f6670);
+--prop:light-dark(#a3a9b1,#5d6570);--mark:light-dark(#2a8fa6,#4fb3c8);--bm-skin:light-dark(#dcd9d3,#3a3f47);--bm-off:light-dark(#c3bfb7,#4c525c);--fig:var(--ink);--figfar:light-dark(#a7adb6,#5f6670);
 --r:16px;--tabh:64px;--safeb:env(safe-area-inset-bottom,0px);--safet:env(safe-area-inset-top,0px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -118,6 +118,7 @@ details summary{cursor:pointer;font-weight:600;padding:8px 0;list-style:none}det
 .stage3d.compact{height:min(36vh,300px)}.stage3d.compact .s3scrub{display:none}.stage3d.compact .s3bar .seg button{padding:4px 7px;min-height:30px;font-size:13px}
 .mline{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 2px 0;color:var(--muted)}.mline b{color:var(--ink);font-weight:600}
 .mline span{display:inline-flex;align-items:center;gap:6px}.mline i{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.bmap{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:360px;margin:8px auto 0}.bmap figure{margin:0;text-align:center}.bmap svg{width:100%;height:auto;max-height:260px}.bmap figcaption{font-size:13px;color:var(--muted)}
 .s3hint{position:absolute;top:10px;left:12px;z-index:2;font-size:13px;color:var(--muted);pointer-events:none}
 .s3bar{position:absolute;left:8px;right:8px;bottom:8px;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .s3bar .seg{background:color-mix(in srgb,var(--card2) 88%,transparent)}.s3bar .seg button{min-height:34px;padding:5px 8px;font-size:14px}

@@ -335,6 +335,7 @@ function vProgress() {
   let html = `<div class="top"><h1>Progress</h1></div>
   <div class="stats"><div class="stat"><div class="num">${S.sessions.length}</div><div class="tiny muted">workouts</div></div><div class="stat"><div class="num">${month}</div><div class="tiny muted">this month</div></div><div class="stat"><div class="num">${reps > 9999 ? Math.round(reps / 1000) + 'k' : reps}</div><div class="tiny muted">total reps</div></div></div>
   <section class="card" style="margin-top:14px"><h3>Last 13 weeks</h3><p class="tiny muted" style="margin-bottom:8px">Each column is a week, Monday at the top.</p><div class="heat" style="grid-template-rows:repeat(7,auto);grid-auto-flow:column;grid-template-columns:none">${cells}</div></section>
+  <section class="card"><h3>Muscles this week</h3>${bodyMap(muscleScores(S.sessions.filter(s => s.start >= startOfWeek(now).getTime() && !s.test).flatMap(s => s.ex)))}</section>
   <h2 style="margin-top:22px">Your 8</h2>`;
   html += EX.slots.map(s => { const v = VAR[S.levels[s.id]]; const b = bestSet(v.id); const h = historyFor(v.id); return `<button class="card list-btn" data-act="progsheet" data-v="${v.id}" style="display:block;width:100%"><div class="row"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(s.name)}</b><p class="small muted">${esc(v.name)} · level ${v.level}</p></div><div style="text-align:right"><p class="tiny muted">best</p><b class="num" style="font-size:22px">${setText(v, b)}</b><p class="tiny muted">${h.length} session${h.length === 1 ? '' : 's'}</p></div></div></button>`; }).join('');
   const bw = S.body.slice().sort((a, b) => a.d < b.d ? -1 : 1);
@@ -429,6 +430,36 @@ function stage3d(vid, compact) {
     <div class="s3scrub"><span class="tiny">Start</span><input type="range" min="0" max="1000" value="0" aria-label="Move through the exercise" data-scrub><span class="tiny">End</span></div>
     <div class="s3bar"><div class="seg" role="group" aria-label="Camera view">${[['focus', 'Muscles'], ['side', 'Side'], ['front', 'Front'], ['back', 'Back']].map(([k, l]) => `<button data-act="v3d" data-v="${k}" aria-pressed="${k === 'focus'}">${l}</button>`).join('')}</div>
     <div class="row" style="gap:6px"><button class="btn sm" data-act="s3d" aria-label="Playback speed">1×</button><button class="btn sm icon" data-act="p3d" aria-label="Pause animation">❚❚</button></div></div></div>`;
+}
+/* ============ body map ============ */
+// score muscles from logged sets: main muscle = 1 per set, helper = 0.5 per set
+function muscleScores(exList) {
+  const sc = {};
+  if (!window.Art3D || !Art3D.raw) return sc;
+  exList.forEach(e => { const n = (e.sets || []).length; if (!n) return; const m = Art3D.raw(e.v); m.P.forEach(k => sc[k] = (sc[k] || 0) + n); m.S.forEach(k => sc[k] = (sc[k] || 0) + n * 0.5); });
+  return sc;
+}
+function bodyMap(sc) {
+  const max = Math.max(1, ...Object.values(sc));
+  const col = k => { const v = sc[k] || 0; if (!v) return 'var(--bm-off)'; const t = Math.min(1, v / max); const mix = (a, b) => Math.round(a + (b - a) * t);
+    return `rgb(${mix(246, 211)},${mix(170, 58)},${mix(120, 44)})`; };
+  const E = (k, cx, cy, rx, ry, rot = 0) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" ${rot ? `transform="rotate(${rot} ${cx} ${cy})"` : ''} fill="${col(k)}"/>`;
+  const both = (k, x, cy, rx, ry, rot = 0) => E(k, 60 - x, cy, rx, ry, -rot) + E(k, 60 + x, cy, rx, ry, rot);
+  const base = `<g fill="var(--bm-skin)"><circle cx="60" cy="20" r="13"/><rect x="53" y="30" width="14" height="12" rx="4"/>
+    <path d="M30 46 Q60 38 90 46 L88 112 Q84 128 82 134 L38 134 Q36 128 32 112 Z"/>
+    <rect x="17" y="50" width="16" height="78" rx="8" transform="rotate(8 25 50)"/><rect x="87" y="50" width="16" height="78" rx="8" transform="rotate(-8 95 50)"/>
+    <rect x="37" y="128" width="21" height="118" rx="10"/><rect x="62" y="128" width="21" height="118" rx="10"/></g>`;
+  const front = base + both('traps', 12, 42, 8, 4, 20) + both('sdelts', 31, 56, 6, 10) + both('fdelts', 26, 54, 9, 10) + both('pecs', 13, 66, 13, 10) +
+    both('biceps', 34, 80, 6.5, 13, 8) + both('forearms', 38, 108, 6, 15, 8) +
+    [0, 1, 2].map(i => both('abs', 6, 86 + i * 13, 5.5, 5.5)).join('') + both('abs', 21, 104, 5, 15) +
+    both('quads', 13, 162, 10, 27) + both('quads', 19, 178, 5, 12) + both('calves', 12, 214, 6, 17);
+  const back = base + `<path d="M46 40 L74 40 L66 82 L54 82 Z" fill="${col('traps')}"/>` + both('rdelts', 27, 55, 9, 10) + both('sdelts', 31, 58, 6, 10) +
+    both('lats', 17, 86, 11, 21, 10) + both('triceps', 34, 80, 7, 14, 8) + both('forearms', 38, 108, 6, 15, 8) + both('lowback', 5, 112, 4, 12) +
+    both('glutes', 11, 142, 12, 13) + both('hamstrings', 12, 178, 9, 25) + both('calves', 12, 212, 8, 17);
+  const names = Object.keys(sc).sort((x, y) => sc[y] - sc[x]).map(k => Art3D.names[k]);
+  return `<div class="bmap"><figure><svg viewBox="0 0 120 252" role="img" aria-label="Front of body">${front}</svg><figcaption>Front</figcaption></figure>
+    <figure><svg viewBox="0 0 120 252" role="img" aria-label="Back of body">${back}</svg><figcaption>Back</figcaption></figure></div>
+    <p class="tiny muted" style="margin-top:6px">${names.length ? 'Most worked: ' + esc(names.slice(0, 5).join(', ')) + '. Darker red = more sets.' : 'No sets logged yet.'}</p>`;
 }
 function muscleLine(vid) {
   if (!window.Art3D || !Art3D.muscles) return '';
@@ -744,6 +775,7 @@ function finishWorkout() {
   if (!el) return;
   el.innerHTML = `<div class="wrapc"><div style="text-align:center;margin-top:10px"><span class="chip ok">Workout complete</span><h1 class="pname" style="margin-top:10px">Great job, JJ</h1><p class="muted">${esc(sess.name)} · ${fmtDate(sess.start)}</p></div>
     <div class="stats"><div class="stat"><div class="num">${Math.round(sess.dur / 60)}</div><div class="tiny muted">minutes</div></div><div class="stat"><div class="num">${ex.reduce((a, e) => a + e.sets.length, 0)}</div><div class="tiny muted">sets</div></div><div class="stat"><div class="num">${totalReps}</div><div class="tiny muted">reps</div></div></div>
+    ${logged ? `<section class="card"><h3>Muscles you trained</h3>${bodyMap(muscleScores(ex))}</section>` : ''}
     ${prs.length ? `<section class="card"><h3>New personal records</h3>${prs.map(x => `<div class="setrow" style="min-height:0;padding:8px 0"><span>${esc(x.v.name)}</span><b>${setText(x.v, x.st)}</b></div>`).join('')}</section>` : ''}
     ${ready.length ? `<section class="card" style="border-color:var(--accent)"><h3>Ready to level up</h3>${ready.map(x => `<div class="setrow"><span>${esc(SLOT[x.slot].name)}: ${x.kind === 'level' ? esc(x.next.name) : '+' + S.settings.inc + unit()}</span><button class="btn pri sm" data-act="levelup" data-slot="${x.slot}">Apply</button></div>`).join('')}</section>` : ''}
     <section class="card">${ex.map(e => { const v = VAR[e.v] || { type: 'reps' }; return `<div class="setrow" style="min-height:0;padding:8px 0"><span>${esc(e.n)}</span><span class="small muted">${e.sets.map(st => setText(v, st)).join(', ') || 'skipped'}</span></div>`; }).join('')}</section>
