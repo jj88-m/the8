@@ -422,16 +422,16 @@ function vSettings() {
 
 /* ============ 3D stage ============ */
 let G3 = null;
-function stage3d(vid) {
+function stage3d(vid, compact) {
   if (!Art.has(vid)) return `<div class="stage">${art(vid)}</div>`;
-  return `<div class="stage3d" data-v3="${vid}"><span class="s3hint">Drag to rotate · pinch to zoom</span>
+  return `<div class="stage3d${compact ? ' compact' : ''}" data-v3="${vid}"><span class="s3hint">${compact ? '' : 'Drag to rotate · pinch to zoom'}</span>
+    <span class="s3key"><i style="background:#d33a2c"></i>Main<i style="background:#f2925a"></i>Helpers</span>
     <div class="s3scrub"><span class="tiny">Start</span><input type="range" min="0" max="1000" value="0" aria-label="Move through the exercise" data-scrub><span class="tiny">End</span></div>
     <div class="s3bar"><div class="seg" role="group" aria-label="Camera view">${[['side', 'Side'], ['front', 'Front'], ['three', '¾'], ['back', 'Back']].map(([k, l]) => `<button data-act="v3d" data-v="${k}" aria-pressed="${k === 'three'}">${l}</button>`).join('')}</div>
     <div class="row" style="gap:6px"><button class="btn sm" data-act="s3d" aria-label="Playback speed">1×</button><button class="btn sm icon" data-act="p3d" aria-label="Pause animation">❚❚</button></div></div></div>`;
 }
 function mount3d(root) {
   const host = root && root.querySelector('.stage3d'); if (!host || host._m) return;
-  if (G3) G3.dispose();
   const box = document.createElement('div'); box.className = 's3canvas'; host.prepend(box);
   const m = G3 = host._m = Art3D.mount(box, host.dataset.v3);
   const sc = host.querySelector('[data-scrub]'), pb = host.querySelector('[data-act=p3d]');
@@ -506,7 +506,7 @@ function progSheet(vid) {
 }
 
 /* ============ player ============ */
-let P = null, tickT = 0;
+let P = null, tickT = 0, keep3 = null;
 function getSavedPlayer() { try { const p = JSON.parse(localStorage.getItem(LSP) || 'null'); return p && p.plan && p.plan.length ? p : null; } catch (e) { return null; } }
 function savePlayer() { try { P ? localStorage.setItem(LSP, JSON.stringify(Object.assign({}, P, { phase: P.phase === 'rest' ? 'rest' : 'ready' }))) : localStorage.removeItem(LSP); } catch (e) { } }
 function buildPlan(r) {
@@ -686,7 +686,7 @@ function renderPlayer() {
       <button class="btn big" data-act="pclose">Save &amp; exit — finish later</button>
       <p class="tiny muted" style="text-align:center">If you close the app or exit, your workout waits on the Today screen.</p>`;
   } else if (P.phase === 'warm') {
-    body = `<div class="stage">${art(p.id, '', true)}</div><p class="small muted">Warm-up</p><h1 class="pname">${esc(p.name)}</h1><p class="muted">${esc(p.cue)}</p>${ring(mmss(p.secs), 'remaining')}
+    body = `${stage3d(p.id, true)}<p class="small muted">Warm-up</p><h1 class="pname">${esc(p.name)}</h1><p class="muted">${esc(p.cue)}</p>${ring(mmss(p.secs), 'remaining')}
       <div class="row"><button class="btn grow" data-act="pskipwarm">Skip warm-up</button><button class="btn pri grow" data-act="pnextwarm">Next ›</button></div>`;
   } else if (P.phase === 'rest') {
     const nv = curV(), upNext = P.restIntoNext ? 'Up next' : 'Next set';
@@ -697,7 +697,7 @@ function renderPlayer() {
   } else if (v) {
     const sets = Array.from({ length: p.sets }, (_, k) => { const d = p.log[k]; return `<span class="${d ? 'dn' : k === P.set ? 'cur' : ''}">${d ? setText(v, d).replace('/side', '') : 'Set ' + (k + 1)}</span>`; }).join('');
     const last = lastSets(v.id);
-    const top = `<div class="stage">${art(v.id, '', true)}</div>
+    const top = `${stage3d(v.id, true)}
       <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || 'My exercise')}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><button class="btn sm ghost" data-act="phow">How to</button></div>
       ${isTest() ? `<div class="card" style="margin:0;padding:12px;border-color:var(--accent)"><b>${v.type === 'time' ? 'Hang until your grip fails' : 'Max reps — to failure'}${v.perSide ? ' — each side' : ''}</b><p class="small muted">${v.id === 'dead-hang' ? 'No pull-ups yet is fine — this tells us where to start.' : v.id === 'sl-rdl' ? 'Bodyweight only — no weight. Count reps on your weaker leg.' : 'Go to true failure — keep going until you can’t complete one more rep with good form. Log 0 if you can’t do one.'}</p></div>` : `<div class="sets">${sets}</div>
       <p class="muted small">Target: <b style="color:var(--ink)">${v.type === 'time' ? v.min + '–' + v.max + ' s' : v.min + '–' + v.max + ' reps'}${v.perSide ? ' each side' : ''}</b>${last ? ' · last time ' + last.map(st => setText(v, st).replace('/side', '')).join(', ') : ''}</p>`}`;
@@ -715,7 +715,12 @@ function renderPlayer() {
         <button class="btn pri big" data-act="plog">${isTest() ? 'Log my max: ' : 'Done — log '}${P.val} rep${P.val === 1 ? '' : 's'}</button>`;
     }
   }
+  // keep the running 3D figure between re-renders of the same exercise (no flicker / restart)
+  const old3 = el.querySelector('.stage3d') || keep3;
   el.innerHTML = `<div class="wrapc">${head}${body}</div>`;
+  const new3 = el.querySelector('.stage3d');
+  if (old3 && new3 && old3._m && old3.dataset.v3 === new3.dataset.v3) new3.replaceWith(old3); else mount3d(el);
+  if (new3 || old3) keep3 = el.querySelector('.stage3d') || old3;
   Art.animate(); tick();
 }
 function finishWorkout() {
