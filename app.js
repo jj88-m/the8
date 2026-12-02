@@ -237,7 +237,10 @@ function setText(v, st) {
 }
 
 /* ============ illustrations ============ */
+const FIGS = new Set([...EXDATA.variants.map(v => v.id), ...EXDATA.warmup.map(w => w.id)]);
 function art(vid, cls = '', anim = false) {
+  // pre-rendered pictures of the 3D anatomy figure (start and end of the move); animated ones cross-fade between the two
+  if (vid && FIGS.has(vid)) return `<span class="art pic ${cls}" role="img" aria-label="${esc(VAR[vid]?.name || 'Exercise')}"><img src="figs/${vid}-1.webp" alt="" decoding="async">${anim ? `<img class="pic-a" src="figs/${vid}-0.webp" alt="" decoding="async">` : ''}</span>`;
   if (vid && Art.has(vid)) { const s = Art.svg(vid, anim ? 0 : 1, cls); return anim ? s.replace('<svg ', '<svg data-anim="1" ') : s; }
   const v = VAR[vid]; const ini = v ? v.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?';
   return `<svg class="art ${cls}" viewBox="0 -16 220 172" role="img" aria-label="Custom exercise"><rect x="60" y="10" width="100" height="110" rx="22" fill="var(--card2)"/><text x="110" y="82" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="48" fill="var(--accent)">${esc(ini)}</text></svg>`;

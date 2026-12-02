@@ -76,7 +76,23 @@
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ski, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(skw, 4));
       geo.setAttribute('grp', new THREE.BufferAttribute(grp, 1)); geo.setAttribute('fib', new THREE.BufferAttribute(fib, 3)); geo.setAttribute('ten', new THREE.BufferAttribute(ten, 1));
-      geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+      // drop forearm/shin tendons that run inside the hand and foot skin: they poke through when the wrist or ankle bends
+      const HB = [meta.bones.indexOf('haN'), meta.bones.indexOf('haF')], FB = [meta.bones.indexOf('ftN'), meta.bones.indexOf('ftF')];
+      const GF = meta.groups.indexOf('forearms'), GS = meta.groups.indexOf('shin'), GC = meta.groups.indexOf('calves');
+      const wOn = (i, B) => (B.includes(si[i * 2]) ? sw[i] / 255 : 0) + (B.includes(si[i * 2 + 1]) ? 1 - sw[i] / 255 : 0);
+      const GB = meta.groups.indexOf('bone');
+      const hide = (i) => ((g[i] === GF || g[i] === GB) && wOn(i, HB) >= 0.3) || (g[i] === GB && wOn(i, FB) >= 0.3) || ((g[i] === GS || g[i] === GC) && wOn(i, FB) >= 0.3);
+      const GK = meta.groups.indexOf('skin'), LIMB = ['haN', 'haF', 'ftN', 'ftF', 'faN', 'faF', 'shN', 'shF'].map(b => meta.bones.indexOf(b));
+      const P3 = (i) => [meta.lo[0] + q[i * 3] / 65535 * (meta.hi[0] - meta.lo[0]), meta.lo[1] + q[i * 3 + 1] / 65535 * (meta.hi[1] - meta.lo[1]), meta.lo[2] + q[i * 3 + 2] / 65535 * (meta.hi[2] - meta.lo[2])];
+      const sliver = (a, b, c) => { // long needle-like triangles left by decimating the hand/foot skin
+        if (g[a] !== GK || g[b] !== GK || g[c] !== GK || !LIMB.includes(si[a * 2])) return false;
+        const A = P3(a), B = P3(b), C = P3(c), u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], w = [C[0] - B[0], C[1] - B[1], C[2] - B[2]];
+        const L = Math.sqrt(Math.max(u[0] ** 2 + u[1] ** 2 + u[2] ** 2, v[0] ** 2 + v[1] ** 2 + v[2] ** 2, w[0] ** 2 + w[1] ** 2 + w[2] ** 2));
+        const cx = u[1] * v[2] - u[2] * v[1], cy = u[2] * v[0] - u[0] * v[2], cz = u[0] * v[1] - u[1] * v[0], area = Math.sqrt(cx * cx + cy * cy + cz * cz) / 2;
+        return L > 0.09 || (L > 0.035 && area / (L * L) < 0.08);
+      };
+      const keep = []; for (let t = 0; t < ni; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (!(hide(a) || hide(b) || hide(c) || sliver(a, b, c))) keep.push(a, b, c); }
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1)); geo.computeBoundingSphere();
       const restM = {}, restInv = {};
       for (const b of meta.bones) { const r = meta.rest[b]; const m = basisM(new THREE.Vector3(...r.x), new THREE.Vector3(...r.y), new THREE.Vector3(...r.o)); restM[b] = m; restInv[b] = m.clone().invert(); }
       return { meta, geo, restM, restInv };
@@ -136,8 +152,9 @@
       getPhase() { return state.phase; },
       isPlaying() { return state.playing; },
       onTick: null,
-      inspect(k) { if (MD) poseModel(k); else poseBody(k); const o = { fwd: api._fwd.toArray(), lat: LATERAL.has(state.vid) }; for (const key in api._joints) o[key] = api._joints[key].toArray(); return o; },
+      inspect(k) { if (MD) poseModel(k); else poseBody(k); const o = { fwd: api._fwd.toArray(), lat: LATERAL.has(state.vid), pron: api._pron, fmode: api._fmode }; for (const key in api._joints) o[key] = api._joints[key].toArray(); return o; },
       muscles() { return musclesFor(state.vid); },
+      _cam() { return { camera, controls, scene, renderer }; },
       ready: null,
     };
     let renderer, scene, camera, controls, body = {}, propsGroup, ro, mats, _m, Z, MD = null; const parts = [];
@@ -147,8 +164,9 @@
     function init() {
       UP = UP || new THREE.Vector3(0, 1, 0); _m = new THREE.Matrix4(); Z = new THREE.Vector3(0, 0, 1);
       const dark = true; // dark studio backdrop (matches the anatomy references)
-      try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { throw e; }
-      renderer.setClearColor(0x17191d, 1);
+      const TH = !!opts.thumb; // picture mode (used to pre-render the list pictures): transparent background, no floor grid
+      try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: TH, preserveDrawingBuffer: TH }); } catch (e) { throw e; }
+      renderer.setClearColor(0x17191d, TH ? 0 : 1);
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputEncoding = THREE.sRGBEncoding;
@@ -165,9 +183,9 @@
       sun.position.set(2.5, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
       Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
       scene.add(sun);
-      const floor = new THREE.Mesh(new THREE.CircleGeometry(3.4, 64), new THREE.MeshStandardMaterial({ color: 0x040405, roughness: 1 }));
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(3.4, 64), TH ? new THREE.ShadowMaterial({ opacity: 0.45 }) : new THREE.MeshStandardMaterial({ color: 0x040405, roughness: 1 }));
       floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-      const grid = new THREE.PolarGridHelper(3.4, 8, 6, 48, 0x34383f, 0x2c3036); grid.position.y = 0.002; scene.add(grid);
+      if (!TH) { const grid = new THREE.PolarGridHelper(3.4, 8, 6, 48, 0x34383f, 0x2c3036); grid.position.y = 0.002; scene.add(grid); }
       const accent = new THREE.Color(cssColor('--accent', '#ff5a36'));
       mats = {
         skin: new THREE.MeshStandardMaterial({ color: dark ? 0xa4a8ae : 0x9b9ea3, roughness: .7, metalness: 0 }),
@@ -224,18 +242,20 @@
       const m = musclesFor(state.vid), arr = MD.mat.userData.uState.value;
       MD.meta.groups.forEach((g, i) => { arr[i] = m.P.includes(g) ? 2 : m.S.includes(g) ? 1 : 0; });
     }
-    function anchorHand(h, pr, sgz) {
+    function anchorHand(h, pr, sgz, shY) {
       const W = (x, y) => new THREE.Vector3((x - 100) * S, y, sgz);
-      if (h[1] >= 146.5) return W(h[0], 0.035);
-      if (pr.bar && Math.abs(h[1] - pr.bar[2]) < 4) return W(h[0], (FLOOR - pr.bar[2]) * S + (state.barDY || 0));
-      if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) return W(h[0], (FLOOR - pr.rail[2]) * S + 0.03);
-      if (pr.par && Math.abs(h[1] - pr.par[1]) < 4) return W(h[0], (FLOOR - pr.par[1]) * S + 0.03);
-      if (pr.chair && Math.abs(h[1] - pr.chair[2]) < 4 && h[0] >= pr.chair[0] - 4 && h[0] <= pr.chair[1] + 4) return W(h[0], (FLOOR - pr.chair[2]) * S + 0.03);
+      const K = (v, kind) => { v.kind = kind; return v; };
+      if (h[1] >= 146.5) return K(W(h[0], 0.035), 'flat');
+      if (pr.bar && Math.abs(h[1] - pr.bar[2]) < 4) return K(W(h[0], (FLOOR - pr.bar[2]) * S + (state.barDY || 0)), 'bar');
+      // gripping a rail or parallette: the wrist sits just above and inside the bar, which lies in the palm
+      if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) return K(W(h[0], (FLOOR - pr.rail[2]) * S + (h[1] < shY - 2 ? -0.06 : 0.045)), 'grip'); // pulling: wrist below the rail
+      if (pr.par && Math.abs(h[1] - pr.par[1]) < 4) return K(W(h[0], (FLOOR - pr.par[1]) * S + 0.045), 'grip');
+      if (pr.chair && Math.abs(h[1] - pr.chair[2]) < 4 && h[0] >= pr.chair[0] - 4 && h[0] <= pr.chair[1] + 4) return K(W(h[0], (FLOOR - pr.chair[2]) * S + 0.03), 'flat');
       return null;
     }
     function anchorFoot(f, pr, sgz, ankleH) {
-      if (f[1] >= 148) return new THREE.Vector3((f[0] - 100) * S, ankleH, sgz);
-      if (pr.chair && Math.abs(f[1] - pr.chair[2]) < 6 && f[0] >= pr.chair[0] - 6 && f[0] <= pr.chair[1] + 6) return new THREE.Vector3((f[0] - 100) * S, (FLOOR - pr.chair[2]) * S + ankleH * 0.7, sgz);
+      if (f[1] >= 148) { const v = new THREE.Vector3((f[0] - 100) * S, ankleH, sgz); v.base = 0; return v; }
+      if (pr.chair && Math.abs(f[1] - pr.chair[2]) < 6 && f[0] >= pr.chair[0] - 6 && f[0] <= pr.chair[1] + 6) { const top = (FLOOR - pr.chair[2]) * S; const v = new THREE.Vector3((f[0] - 100) * S, top + ankleH * 0.7, sgz); v.base = top; v.chair = true; return v; }
       return null;
     }
     function poseModel(k) {
@@ -255,12 +275,14 @@
       let Mt = torsoAt(hipW);
       const solve = (Mt) => {
         const out = {};
-        for (const [s, sg, ha, ft] of sides) {
+        const zw = new THREE.Vector3(0, 0, 1).transformDirection(Mt).z >= 0 ? 1 : -1;
+        for (const [s, sg0, ha, ft] of sides) {
+          const sg = sg0 * zw;
           const S0 = T(Mt, R.joints[s === 'N' ? 'shoulderR' : 'shoulderL']), H0 = T(Mt, R.joints[s === 'N' ? 'hipR' : 'hipL']);
-          const aH = anchorHand(ha, pr, sg * grip), aF = anchorFoot(ft, pr, sg * fzs, R.ankleH);
+          const aH = anchorHand(ha, pr, sg * grip, j.sh[1]), aF = anchorFoot(ft, pr, sg * fzs, R.ankleH);
           const fH = S0.clone().add(new THREE.Vector3().subVectors(V(ha, 0), V(j.sh, 0)).multiplyScalar(armS)); fH.z = sg * grip;
           const fF = H0.clone().add(new THREE.Vector3().subVectors(V(ft, 0), V(j.hip, 0)).multiplyScalar(legS)); fF.z = sg * fzs;
-          out[s] = { sg, S0, H0, aH, aF, tH: aH || fH, tF: aF || fF, freeH: fH };
+          out[s] = { sg, mesh: sg0, S0, H0, aH, aF, tH: aH || fH, tF: aF || fF, freeH: fH };
         }
         return out;
       };
@@ -278,21 +300,57 @@
           const o = L[s], sg = o.sg;
           let pole = new THREE.Vector3(j.ep[0], -j.ep[1], 0);
           if (LAT) pole = tdir.clone().negate().add(new THREE.Vector3(0, 0, sg * 1.3));
-          [o.E, o.Hd] = ik3(o.S0, o.tH, R.ua, R.fa, pole, PIKE.has(state.vid) ? sg * 0.35 : PUSH ? sg * 0.75 : 0);
-          [o.K, o.A] = ik3(o.H0, o.tF, R.th, R.sh, fwd.clone(), SQ ? sg * 0.35 : 0);
+          [o.E, o.Hd] = ik3(o.S0, o.tH, R.ua, R.fa, pole, PIKE.has(state.vid) ? sg * 0.35 : PUSH ? (o.aH && o.aH.kind === 'grip' ? sg * 0.3 : sg * 0.75) : 0); o.epole = pole.clone().normalize();
+          // the knee points the way the front of the thigh faces: forward when the leg is under the body, down when it reaches back (rear leg on a chair), up when it is lifted
+          const legD = new THREE.Vector3().subVectors(o.tF, o.H0).normalize(), hipAx = new THREE.Vector3().crossVectors(tdir.clone().negate(), fwd).normalize();
+          o.kpole = new THREE.Vector3().crossVectors(hipAx, legD).normalize();
+          [o.K, o.A] = ik3(o.H0, o.tF, R.th, R.sh, o.kpole, SQ ? sg * 0.35 : 0);
+          if (o.aF && !o.fmode) {
+            // how the foot meets its support: flat sole, heel (face-up), ball of the foot with toes tucked, or top of the foot (rear foot on a chair)
+            const sn = new THREE.Vector3().subVectors(o.A, o.K).normalize();
+            const up = fwd.y > 0.3, prone = fwd.y < -0.3;
+            const behind = new THREE.Vector3().subVectors(o.tF, o.H0).dot(fwd) < 0 && Math.abs(tdir.y) > 0.6 && tdir.y > 0;
+            o.fmode = o.aF.chair ? (prone ? 'ball' : up ? 'heel' : behind ? 'top' : 'ball') : up ? 'heel' : (sn.y < -0.85 || (sn.y < -0.55 && fwd.y > -0.6)) ? 'flat' : 'ball';
+            if (o.fmode === 'ball') { o.aF.y = o.aF.base + 0.16; [o.K, o.A] = ik3(o.H0, o.tF, R.th, R.sh, o.kpole, SQ ? sg * 0.35 : 0); }
+          }
         }
       };
+      if (anyH && anyF && PUSH) {
+        // push-ups and pikes: put the shoulders where the pose puts them relative to the hands (so the elbows bend as drawn),
+        // then let the feet slide along the floor to keep the legs' drawn shape
+        const hands = new THREE.Vector3(); let c = 0;
+        for (const s of ['N', 'F']) if (L[s].aH) { hands.add(L[s].aH); c++; }
+        hands.multiplyScalar(1 / c);
+        const sT = hands.clone().add(new THREE.Vector3().subVectors(V(j.sh, 0), V(j.hand, 0)).multiplyScalar(armS / (50 * S) * 1.0));
+        const sNow = L.N.S0.clone().add(L.F.S0).multiplyScalar(0.5);
+        const dd = new THREE.Vector3().subVectors(sT, sNow); dd.z = 0;
+        Mt = torsoAt(new THREE.Vector3().setFromMatrixPosition(Mt).add(dd)); L = solve(Mt);
+        for (const s of ['N', 'F']) {
+          const o = L[s]; if (!o.aF || o.aF.chair) continue;
+          const ft = s === 'N' ? j.foot : (j.foot2 || j.foot);
+          o.aF.x = o.H0.x + (ft[0] - j.hip[0]) * S * legS * 1.2 / 1.2;
+        }
+      }
       ikAll();
+      { // a kneeling knee rests on the floor, never in it
+        const lowK = Math.min(L.N.K.y, L.F.K.y);
+        if (lowK < 0.07) { Mt = torsoAt(new THREE.Vector3().setFromMatrixPosition(Mt).add(new THREE.Vector3(0, 0.07 - lowK, 0))); L = solve(Mt); ikAll(); }
+      }
       if (anyH && anyF) {
         // both hands and feet planted: if the hands fall short, shift the body toward them once
         const d = new THREE.Vector3(); let c = 0;
         for (const s of ['N', 'F']) if (L[s].aH) { d.add(new THREE.Vector3().subVectors(L[s].aH, L[s].Hd)); c++; }
         d.multiplyScalar(1 / c); d.z = 0;
-        if (d.length() > 0.012) { Mt = torsoAt(hipW.clone().add(d.multiplyScalar(0.9))); L = solve(Mt); ikAll(); }
+        if (d.length() > 0.012) {
+          Mt = torsoAt(hipW.clone().add(d)); L = solve(Mt); ikAll();
+          const d2 = new THREE.Vector3(); let c2 = 0; // second pass: close any remaining gap so the hands really touch
+          for (const s of ['N', 'F']) if (L[s].aH) { d2.add(new THREE.Vector3().subVectors(L[s].aH, L[s].Hd)); c2++; }
+          d2.multiplyScalar(1 / c2); d2.z = 0; if (d2.length() > 0.006) { Mt = torsoAt(new THREE.Vector3().setFromMatrixPosition(Mt).add(d2)); L = solve(Mt); ikAll(); }
+        }
       }
       if (anyH) {
         // never fold the elbows past ~45°: keep the shoulders at least 55% of the arm's reach from a planted hand
-        const d = new THREE.Vector3(); let c = 0; const minD = 0.55 * (R.ua + R.fa);
+        const d = new THREE.Vector3(); let c = 0; const minD = (j.up && fwd.y > 0.3 ? 0.3 : 0.55) * (R.ua + R.fa); // rows fold the arm further (chest to the bar)
         for (const s of ['N', 'F']) { const o = L[s]; if (!o.aH) continue; const v = new THREE.Vector3().subVectors(o.S0, o.aH); const l = v.length(); if (l < minD) { d.add(v.normalize().multiplyScalar(minD - l)); c++; } }
         if (c) { d.multiplyScalar(1 / c); d.z = 0; Mt = torsoAt(new THREE.Vector3().setFromMatrixPosition(Mt).add(d)); L = solve(Mt); ikAll(); }
       }
@@ -307,34 +365,70 @@
       for (const s of ['N', 'F']) {
         const o = L[s], sg = o.sg;
         const ua = new THREE.Vector3().subVectors(o.E, o.S0).normalize(), fa = new THREE.Vector3().subVectors(o.Hd, o.E).normalize();
-        const tip = new THREE.Vector3().subVectors(o.E, o.S0.clone().add(o.Hd).multiplyScalar(.5));
-        const armFront = perp(tip.lengthSq() > 4e-4 ? tip.clone().negate() : fwd, ua, fwd);
-        const Mua = basisM(armFront, ua, o.S0), Mfa = basisM(perp(armFront, fa, fwd), fa, o.E);
+        const tip = new THREE.Vector3().subVectors(o.E, o.S0.clone().add(o.Hd).multiplyScalar(.5)), sh2h = new THREE.Vector3().subVectors(o.Hd, o.S0).normalize();
+        tip.addScaledVector(sh2h, -tip.dot(sh2h)); // how far the elbow sticks out of the shoulder-hand line
+        const armFront = perp(tip.length() > 0.012 ? tip.clone().negate() : o.epole.clone().negate(), ua, fwd); // elbow crease, opposite the point of the elbow
+        const Mua = basisM(armFront, ua, o.S0);
+        // ---- hand: palm direction (hn) and finger direction (hf) for each kind of grip
+        const inward = new THREE.Vector3(0, 0, -sg), outward = new THREE.Vector3(0, 0, sg), DOWN = new THREE.Vector3(0, -1, 0);
+        let hn, hf = fa.clone();
+        const kind = o.aH && o.aH.kind;
+        if (kind === 'flat') {
+          // palm flat on the floor or chair. Fingers point away from the feet (push-ups, pikes), toward the feet when the hands are behind the hips (bench dips), or where the chest faces (handstand)
+          const footX = (L.N.tF.x + L.F.tF.x) / 2;
+          const behind = new THREE.Vector3().subVectors(o.aH, o.H0).dot(fwd) < 0 && tdir.y > 0.6;
+          const fx = behind ? Math.sign(fwd.x) : Math.abs(o.aH.x - footX) > 0.25 ? Math.sign(o.aH.x - footX) : Math.sign(fwd.x);
+          hn = DOWN.clone(); hf = new THREE.Vector3(fx || 1, 0, 0);
+        } else if (kind === 'grip') {
+          // neutral grip on a rail or parallette: palm faces in and onto the bar, fingers wrap around its outer side, thumb forward
+          const toBar = o.aH.y > o.S0.y ? new THREE.Vector3(0, 1, 0) : DOWN.clone(); // pulling: bar above the hand; pushing: bar under the palm
+          hn = inward.clone().addScaledVector(toBar, 0.7).normalize(); hf = fa.clone().add(toBar).addScaledVector(outward, 0.6).normalize();
+        } else if (kind === 'bar') {
+          hn = perp(fwd.clone().sub(tdir), fa, fwd); // overhand: palms face away from you
+        } else if (state.vid === 'db-press') hn = perp(fwd, fa, fwd);
+        else if (pr.wt === 'kbhand') hn = perp(fwd.clone().negate(), fa, fwd); // both hands on one handle, palms toward the thighs
+        else if (Math.abs(fa.y) < 0.6 && !pr.wt) hn = perp(DOWN, fa, fwd); // arms reaching forward or out: palms down
+        else hn = perp(inward, fa, fwd); // hanging arms, held dumbbells: palms face in
+        hf.addScaledVector(hn, -hf.dot(hn)).normalize();
+        // forearm twist: share the turn between forearm and wrist so neither the wrist nor the elbow wrings
+        const elAx = new THREE.Vector3().crossVectors(ua, armFront).normalize(); const fx0 = new THREE.Vector3().crossVectors(elAx, fa).normalize();
+        // the forearm's thumb side follows the hand's thumb side (the wrist bends about that axis)
+        const zh = new THREE.Vector3().crossVectors(hn, hf).normalize(); zh.addScaledVector(fa, -zh.dot(fa));
+        const fx1 = zh.lengthSq() > 0.02 ? new THREE.Vector3().crossVectors(fa, zh).normalize() : perp(hn, fa, fwd);
+        const ap = fa.clone().multiplyScalar(-o.mesh); // pronation turns the palm toward the midline
+        const twist = (fx1) => { let t = Math.atan2(new THREE.Vector3().crossVectors(fx0, fx1).dot(ap), fx0.dot(fx1)); if (t < -1.75) t += Math.PI * 2; return t; };
+        let tw = twist(fx1);
+        if (!kind && tw > 3.4) { hn.negate(); fx1.negate(); tw = twist(fx1); } // free hand: turn the palm the easy way
+        o.pron = tw;
+        const fxT = fx0.clone().applyAxisAngle(ap, Math.max(-1.05, Math.min(2.1, tw * 0.6)));
+        const Mfa = basisM(fxT, fa, o.E);
         setB('ua' + s, Mua); setB('fa' + s, Mfa);
-        let Mha = child(Mfa, 'fa' + s, 'ha' + s);
-        if (o.aH && o.aH.y < 0.06 + (pr.par ? 0.4 : 0) + (pr.chair ? 1.2 : 0) && !pr.bar && !(pr.rail && o.aH.y > 0.5)) {
-          // palm flat on the floor / parallettes / chair, fingers pointing where the head points
-          const fx = Math.abs(tdir.x) > 0.5 ? Math.sign(tdir.x) : (Math.sign(fwd.x) || 1); const fingers = new THREE.Vector3(fx, 0, 0);
-          const wrist = new THREE.Vector3().setFromMatrixPosition(Mha);
-          Mha = basisM(new THREE.Vector3(0, -1, 0), fingers, wrist);
-        }
+        const wrist = new THREE.Vector3().setFromMatrixPosition(child(Mfa, 'fa' + s, 'ha' + s));
+        const Mha = basisM(hn, hf, wrist); o.hn = hn; o.hf = hf; o.fa = fa;
         setB('ha' + s, Mha);
         const th = new THREE.Vector3().subVectors(o.K, o.H0).normalize(), sn = new THREE.Vector3().subVectors(o.A, o.K).normalize();
-        const kt = new THREE.Vector3().subVectors(o.K, o.H0.clone().add(o.A).multiplyScalar(.5));
-        const legFront = perp(kt.lengthSq() > 4e-4 ? kt : fwd, th, fwd), shinFront = perp(legFront, sn, fwd);
+        const kt = new THREE.Vector3().subVectors(o.K, o.H0.clone().add(o.A).multiplyScalar(.5)), h2a = new THREE.Vector3().subVectors(o.A, o.H0).normalize();
+        kt.addScaledVector(h2a, -kt.dot(h2a)); if (kt.length() < 0.012) kt.set(0, 0, 0);
+        const legFront = perp(kt.lengthSq() > 4e-4 ? kt : o.kpole, th, o.kpole), knAx = new THREE.Vector3().crossVectors(th, legFront).normalize(), shinFront = new THREE.Vector3().crossVectors(knAx, sn).normalize();
         const Mth = basisM(legFront, th, o.H0), Msh = basisM(shinFront, sn, o.K);
         setB('th' + s, Mth); setB('sh' + s, Msh);
         let Mft = child(Msh, 'sh' + s, 'ft' + s);
-        if (o.aF && o.aF.y < 0.2 && sn.y < -0.55) {
-          // standing on the floor: foot flat, toes forward
-          let tx = new THREE.Vector3(fwd.x, 0, 0); if (tx.lengthSq() < 0.04) tx.set(Math.sign(tdir.x) || 1, 0, 0); tx.normalize();
+        if (o.fmode === 'flat') {
+          // standing: sole flat, toes forward, heel behind
+          let tx = new THREE.Vector3(shinFront.x, 0, 0); if (tx.lengthSq() < 0.04) tx.set(Math.sign(fwd.x) || 1, 0, 0); tx.normalize(); // toes where the shin faces
           Mft = basisM(tx, new THREE.Vector3(0, -1, 0), o.A);
+        } else if (o.fmode === 'top') {
+          // rear foot laces-down on the chair: ankle pointed, toes behind, sole up
+          let tx = new THREE.Vector3(Math.sign(o.A.x - o.K.x) || -1, -0.15, 0).normalize();
+          if (tx.dot(sn) > Math.cos(0.7)) tx = sn.clone().multiplyScalar(Math.cos(0.7)).addScaledVector(perp(new THREE.Vector3(0, -1, 0), sn, fwd), Math.sin(0.7)).normalize(); // ankle can point only so far
+          Mft = basisM(tx, new THREE.Vector3(0, 1, 0).addScaledVector(tx, -new THREE.Vector3(0, 1, 0).dot(tx)).normalize(), o.A);
         }
         setB('ft' + s, Mft);
+        o.toe = new THREE.Vector3(1, 0, 0).transformDirection(Mft); o.sn = sn.clone();
         J[s] = { hand: o.Hd };
-        Object.assign(out, { [(s === 'N' ? 'n' : 'f') + 'sh']: o.S0, [(s === 'N' ? 'n' : 'f') + 'hp']: o.H0, [(s === 'N' ? 'n' : 'f') + 'el']: o.E, [(s === 'N' ? 'n' : 'f') + 'ha']: o.Hd, [(s === 'N' ? 'n' : 'f') + 'kn']: o.K, [(s === 'N' ? 'n' : 'f') + 'ft']: o.A });
+        Object.assign(out, { [(s === 'N' ? 'n' : 'f') + 'toe']: o.toe, [(s === 'N' ? 'n' : 'f') + 'hn']: o.hn, [(s === 'N' ? 'n' : 'f') + 'hf']: o.hf, [(s === 'N' ? 'n' : 'f') + 'sh']: o.S0, [(s === 'N' ? 'n' : 'f') + 'hp']: o.H0, [(s === 'N' ? 'n' : 'f') + 'el']: o.E, [(s === 'N' ? 'n' : 'f') + 'ha']: o.Hd, [(s === 'N' ? 'n' : 'f') + 'kn']: o.K, [(s === 'N' ? 'n' : 'f') + 'ft']: o.A });
       }
-      api._joints = out;
+      api._joints = out; api._pron = [L.N.pron, L.F.pron]; api._fmode = [L.N.fmode || '', L.F.fmode || ''];  api._dbg = [L.N.dbg, L.F.dbg];
       if (propsGroup && propsGroup.userData.wt) {
         const W = propsGroup.userData.wt;
         if (W.kind === 'kb') W.m.position.copy(J.N.hand).add(new THREE.Vector3(0, -0.2, 0));
@@ -459,7 +553,7 @@
         J[s] = { hand: Hd };
         Object.assign(out, { [s + 'sh']: S0, [s + 'hp']: H0, [s + 'el']: E, [s + 'ha']: Hd, [s + 'kn']: K, [s + 'ft']: Fo });
       }
-      api._joints = out;
+      api._joints = out; api._pron = [L.N.pron, L.F.pron]; api._fmode = [L.N.fmode || '', L.F.fmode || ''];  api._dbg = [L.N.dbg, L.F.dbg];
       // weights follow hands
       if (propsGroup && propsGroup.userData.wt) {
         const W = propsGroup.userData.wt;

@@ -70,6 +70,10 @@ label.f{display:block;font-size:14px;color:var(--muted);margin:0 0 4px}
 .exrow:first-child{border-top:0}
 .thumb{width:64px;height:52px;border-radius:10px;background:var(--card2);display:grid;place-items:center;overflow:hidden}
 .thumb .art{width:64px;height:52px}
+.pic{position:relative;display:block;aspect-ratio:352/276}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.pic .pic-a{animation:picfade 3.2s ease-in-out infinite}
+@keyframes picfade{0%,38%{opacity:1}50%,88%{opacity:0}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.pic .pic-a{animation:none;opacity:0}}
 .list-btn{width:100%;text-align:left;background:none;border:0;padding:0;cursor:pointer}
 /* player */
 .player{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:calc(10px + var(--safet)) 16px calc(14px + var(--safeb));overflow-y:auto}

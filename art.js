@@ -37,7 +37,7 @@
     const up = [Math.cos(t), Math.sin(t)], front = p.sup ? [up[1], -up[0]] : [-up[1], up[0]];
     // knees always bend toward the front; elbows always point back and toward the hips
     const kneePole = front;
-    const elbowPole = p.ep === 'down' ? [-up[0], -up[1]] : [-front[0] - up[0] * 0.6, -front[1] - up[1] * 0.6];
+    const elbowPole = p.ep === 'down' ? [-up[0], -up[1]] : p.e === 'back' ? [-front[0] + up[0] * 0.3, -front[1] + up[1] * 0.3] : [-front[0] - up[0] * 0.6, -front[1] - up[1] * 0.6]; // 'back': dips, elbows straight back
     const [el, hand] = ik(sh, p.hand, UA, FA, elbowPole);
     const [el2, hand2] = ik(sh, p.hand2 || p.hand, UA, FA, elbowPole);
     const [kn, foot] = ik(hip, p.foot, TH, SH, kneePole);
@@ -49,26 +49,26 @@
   const HB = { hip: [100, 109], t: -90, hand: [104, 16], foot: [84, 147], k: 'fwd' };            // hang bottom
   const HT = { hip: [100, 74], t: -88, hand: [104, 16], foot: [88, 124], e: 'down' };            // hang top
   const BAR = { bar: [62, 150, 14] };
-  const RAIL_ROW = { rail: [118, 198, 88] };
+  const RAIL_ROW = { rail: [100, 180, 88] };
   const RAIL_DIP = { rail: [108, 192, 62] };
   const o = (...a) => Object.assign({}, ...a);
 
-  const pushTop = o(plank([58, 150], [149, 100]), { hand: [148, 150], foot: [58, 150] });
-  const pushBot = o(plank([58, 150], shAt([58, 150], 136)), { hand: [148, 150], foot: [58, 150], e: 'up' });
+  const pushTop = o(plank([58, 150], [149, 100]), { hand: [152, 150], foot: [58, 150] });
+  const pushBot = o(plank([58, 150], shAt([58, 150], 136)), { hand: [152, 150], foot: [58, 150], e: 'up' });
   const knTop = o(plank([86, 150], [144, 104], TH), { hand: [148, 150], foot: [60, 140], k: 'down' });
   const knBot = o(plank([86, 150], shAt([86, 150], 136, TOR + TH), TH), { hand: [148, 150], foot: [60, 140], k: 'down', e: 'up' });
   const incTop = o(plank([56, 150], [121, 69]), { hand: [160, 100], foot: [56, 150] });
   const incBot = o(plank([56, 150], shAt([56, 150], 92)), { hand: [160, 100], foot: [56, 150], e: 'up' });
   const defTop = o(plank([62, 150], shAt([62, 150], 86)), { hand: [148, 134], foot: [62, 150] });
-  const defBot = o(plank([62, 150], shAt([62, 150], 140)), { hand: [148, 134], foot: [62, 150], e: 'up' });
+  const defBot = o(plank([62, 150], shAt([62, 150], 131)), { hand: [148, 134], foot: [62, 150], e: 'up' });
   const decTop = o(plank([46, 120], [148, 100]), { hand: [148, 150], foot: [46, 120] });
   const decBot = o(plank([46, 120], shAt([46, 120], 136)), { hand: [148, 150], foot: [46, 120], e: 'up' });
-  const rowB = o(plank([40, 150], [143.1, 136.2]), { hand: [152, 88], foot: [40, 150], sup: 1 });
-  const rowT = o(plank([40, 150], shAt([40, 150], 98)), { hand: [152, 88], foot: [40, 150], sup: 1 });
-  const ferB = o(plank([30, 118], [132.9, 133.2]), { hand: [152, 88], foot: [30, 118], sup: 1 });
-  const ferT = o(plank([30, 118], shAt([30, 118], 100)), { hand: [152, 88], foot: [30, 118], sup: 1 });
+  const rowB = o(plank([40, 150], [143.1, 136.2]), { hand: [114, 88], foot: [40, 150], sup: 1 });
+  const rowT = o(plank([40, 150], shAt([40, 150], 98)), { hand: [114, 88], foot: [40, 150], sup: 1 });
+  const ferB = o(plank([30, 118], [132.9, 133.2]), { hand: [116, 88], foot: [30, 118], sup: 1 });
+  const ferT = o(plank([30, 118], shAt([30, 118], 100)), { hand: [116, 88], foot: [30, 118], sup: 1 });
   const dipT = { hip: [131, 55], t: -82, hand: [139, 62], foot: [108, 98], k: 'fwd' };
-  const dipB = { hip: [120, 92], t: -70, hand: [139, 62], foot: [94, 114], k: 'fwd', e: 'back' };
+  const dipB = { hip: [137, 75], t: -60, hand: [139, 62], foot: [108, 92], k: 'fwd', e: 'back' };
   // pike: top = straight line hips→shoulders→hands; bottom = head travels in front of hands, elbows back
   const pikeT = { hip: [100, 92], t: 38, hand: [174, 150], foot: [85, 150], head: 6 };
   const pikeB = { hip: [112, 98], t: 48, hand: [174, 150], foot: [85, 150], e: 'up', head: 6 };
@@ -80,13 +80,13 @@
     'dead-hang': [HB, o(HB, { hip: [100, 108] })], 'scap-pull': [HB, o(HB, { hip: [100, 102] })],
     'neg-pullup': [HT, HB], 'pullup': [HB, HT], 'weighted-pullup': [HB, HT],
     'assisted-pullup': [o(HB, { foot2: [74, 112], k2: 'fwd' }), o(HT, { foot2: [74, 112] })],
-    'bent-row': [{ hip: [104, 145], t: -10, hand: [152, 88], foot: [80, 150], sup: 1 }, { hip: [104, 122], t: -38, hand: [152, 88], foot: [80, 150], sup: 1 }],
+    'bent-row': [{ hip: [104, 145], t: -10, hand: [121, 88], foot: [80, 150], sup: 1 }, { hip: [104, 122], t: -38, hand: [121, 88], foot: [80, 150], sup: 1 }],
     'inv-row': [rowB, rowT], 'fe-row': [ferB, ferT],
     'db-row': [{ hip: [82, 98], t: -12, hand: [124, 140], hand2: [152, 112], e2: 'back', foot: [72, 150], foot2: [62, 150] },
                { hip: [82, 98], t: -12, hand: [104, 106], hand2: [152, 112], e: 'up', e2: 'back', foot: [72, 150], foot2: [62, 150] }],
     'incline-pushup': [incTop, incBot], 'knee-pushup': [knTop, knBot], 'pushup': [pushTop, pushBot],
     'deficit-pushup': [defTop, defBot], 'decline-pushup': [decTop, decBot],
-    'bench-dip': [{ hip: [96, 108], t: -96, hand: [80, 110], foot: [156, 150], k: 'up' }, { hip: [98, 138], t: -100, hand: [80, 110], foot: [156, 150], k: 'up', e: 'back' }],
+    'bench-dip': [{ hip: [96, 108], t: -96, hand: [80, 110], foot: [156, 150], k: 'up' }, { hip: [110, 128], t: -100, hand: [80, 110], foot: [156, 150], k: 'up', e: 'back' }],
     'dip-hold': [dipT, o(dipT, { hip: [131, 56] })], 'neg-dip': [dipT, dipB], 'dip': [dipT, dipB], 'weighted-dip': [dipT, dipB],
     'incline-pike': [{ hip: [100, 92], t: 26.5, hand: [184, 134], foot: [85, 150], head: 6 }, { hip: [110, 94], t: 30, hand: [184, 134], foot: [85, 150], e: 'up', head: 6 }],
     'pike-pushup': [pikeT, pikeB],
