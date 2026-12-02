@@ -54,7 +54,8 @@
   function loadModel() {
     if (modelP) return modelP;
     const get = (u, f) => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r[f](); });
-    modelP = Promise.all([get('model/anatomy.json', 'json'), get('model/anatomy.bin', 'arrayBuffer')]).then(([meta, buf]) => {
+    const bin = get('model/anatomy.bin', 'arrayBuffer').catch(() => get('model/anatomy-bin.json', 'json').then(o => { const s = atob(o.data); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }));
+    modelP = Promise.all([get('model/anatomy.json', 'json'), bin]).then(([meta, buf]) => {
       const n = meta.v, ni = meta.i; let o = 0;
       const q = new Uint16Array(buf, o, n * 3); o += n * 6;
       const nr = new Int8Array(buf, o, n * 3); o += n * 3;
