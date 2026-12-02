@@ -32,12 +32,12 @@
   const SLOTMUS = {
     pullup: { P: ['lats', 'biceps'], S: ['traps', 'rdelts', 'forearms'] },
     row: { P: ['lats', 'traps'], S: ['biceps', 'rdelts', 'forearms'] },
-    pushup: { P: ['pecs'], S: ['fdelts', 'triceps', 'abs'] },
+    pushup: { P: ['pecs'], S: ['fdelts', 'triceps', 'abs', 'serratus'] },
     dip: { P: ['pecs', 'triceps'], S: ['fdelts'] },
-    pike: { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps', 'rdelts'] },
-    squat: { P: ['quads', 'glutes'], S: ['hamstrings', 'calves', 'abs'] },
-    split: { P: ['quads', 'glutes'], S: ['hamstrings', 'calves'] },
-    rdl: { P: ['hamstrings', 'glutes'], S: ['lowback', 'forearms'] },
+    pike: { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps', 'rdelts', 'serratus'] },
+    squat: { P: ['quads', 'glutes'], S: ['adductors', 'hamstrings', 'calves', 'abs'] },
+    split: { P: ['quads', 'glutes'], S: ['adductors', 'hamstrings', 'calves'] },
+    rdl: { P: ['hamstrings', 'glutes'], S: ['lowback', 'adductors', 'forearms'] },
   };
   const VARMUS = {
     'dead-hang': { P: ['forearms', 'lats'], S: ['biceps'] }, 'scap-pull': { P: ['lats', 'traps'], S: ['forearms'] },
@@ -49,34 +49,105 @@
   };
   function musclesFor(vid) { if (VARMUS[vid]) return VARMUS[vid]; const v = window.EXDATA && EXDATA.variants.find(x => x.id === vid); return (v && SLOTMUS[v.slot]) || { P: [], S: [] }; }
   const V = (p, z) => new THREE.Vector3((p[0] - 100) * S, (FLOOR - p[1]) * S, z);
+  // ---- realistic anatomy model (BodyParts3D, CC BY 4.0) ----
+  let modelP = null;
+  function loadModel() {
+    if (modelP) return modelP;
+    const get = (u, f) => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r[f](); });
+    modelP = Promise.all([get('model/anatomy.json', 'json'), get('model/anatomy.bin', 'arrayBuffer')]).then(([meta, buf]) => {
+      const n = meta.v, ni = meta.i; let o = 0;
+      const q = new Uint16Array(buf, o, n * 3); o += n * 6;
+      const nr = new Int8Array(buf, o, n * 3); o += n * 3;
+      const si = new Uint8Array(buf, o, n * 2); o += n * 2;
+      const sw = new Uint8Array(buf, o, n); o += n;
+      const g = new Uint8Array(buf, o, n); o += n;
+      const fb = new Int8Array(buf, o, n * 3); o += n * 3;
+      const te = new Uint8Array(buf, o, n); o += n;
+      const idx = new Uint32Array(buf.slice(o, o + ni * 4));
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fib = new Float32Array(n * 3);
+      const ski = new Uint16Array(n * 4), skw = new Float32Array(n * 4), grp = new Float32Array(n), ten = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        for (let c = 0; c < 3; c++) { pos[i * 3 + c] = meta.lo[c] + q[i * 3 + c] / 65535 * (meta.hi[c] - meta.lo[c]); nor[i * 3 + c] = nr[i * 3 + c] / 127; fib[i * 3 + c] = fb[i * 3 + c] / 127; }
+        ski[i * 4] = si[i * 2]; ski[i * 4 + 1] = si[i * 2 + 1]; const w = sw[i] / 255; skw[i * 4] = w; skw[i * 4 + 1] = 1 - w;
+        grp[i] = g[i]; ten[i] = te[i] / 255;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ski, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(skw, 4));
+      geo.setAttribute('grp', new THREE.BufferAttribute(grp, 1)); geo.setAttribute('fib', new THREE.BufferAttribute(fib, 3)); geo.setAttribute('ten', new THREE.BufferAttribute(ten, 1));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+      const restM = {}, restInv = {};
+      for (const b of meta.bones) { const r = meta.rest[b]; const m = basisM(new THREE.Vector3(...r.x), new THREE.Vector3(...r.y), new THREE.Vector3(...r.o)); restM[b] = m; restInv[b] = m.clone().invert(); }
+      return { meta, geo, restM, restInv };
+    });
+    return modelP;
+  }
+  function basisM(x, y, o) { const z = new THREE.Vector3().crossVectors(x, y).normalize(); return new THREE.Matrix4().makeBasis(x, y, z).setPosition(o); }
+  function anatomyMaterial(meta) {
+    const lin = h => new THREE.Color(h).convertSRGBToLinear();
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 });
+    const uState = { value: new Array(32).fill(0) };
+    m.userData.uState = uState;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uState = uState;
+      const c = (h) => { const k = lin(h); return `vec3(${k.r.toFixed(4)},${k.g.toFixed(4)},${k.b.toFixed(4)})`; };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+        attribute float grp; attribute vec3 fib; attribute float ten; uniform float uState[32];
+        varying float vAct; varying float vKind; varying vec3 vFib; varying vec3 vRest; varying float vTen;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+        int gi = int(grp + 0.5); vAct = uState[gi]; vKind = gi == 1 ? 1.0 : (gi == 2 ? 2.0 : 0.0);
+        vFib = fib; vRest = position; vTen = ten;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying float vAct; varying float vKind; varying vec3 vFib; varying vec3 vRest; varying float vTen;
+        float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float vn(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float fibre(vec3 p, vec3 a){ float al = dot(p, a); vec3 q = (p - a * al) * 150.0 + a * al * 5.0; return vn(q) * 0.65 + vn(q * 2.7) * 0.35; }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 grey = ${c('#8e9196')}; vec3 boneC = ${c('#9b9ea2')}; vec3 red = ${c('#a3231b')}; vec3 tan = ${c('#c9774a')}; vec3 cream = ${c('#e9dcc4')};
+        vec3 base = vKind > 0.5 && vKind < 1.5 ? boneC : grey;
+        if (vAct > 0.5) {
+          vec3 a = vFib; float la = length(a); float f = la > 0.1 ? fibre(vRest, a / la) : 0.5;
+          base = (vAct > 1.5 ? red : tan) * (0.72 + 0.5 * f);
+          base = mix(base, cream, smoothstep(0.15, 0.9, vTen));
+        } else if (vKind < 0.5) { base = mix(base, base * 1.12, smoothstep(0.3, 0.9, vTen)); }
+        diffuseColor.rgb = base;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = vAct > 0.5 ? 0.42 : 0.9;`);
+    };
+    return m;
+  }
   function cssColor(name, fb) { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v && !v.startsWith('light-dark') ? v : fb; }
   function isDark() { const t = document.documentElement.dataset.theme; if (t) return t === 'dark'; return matchMedia('(prefers-color-scheme: dark)').matches; }
 
   function mount(host, vid, opts = {}) {
     const state = { vid, playing: true, speed: 1, t0: performance.now(), phase: 0, last: performance.now(), dead: false };
     const api = {
-      set(v) { state.vid = v; buildProps(); if (body.pelvis) paint(); },
+      set(v) { state.vid = v; buildProps(); if (body.pelvis) paint(); paintModel(); },
       play(p) { state.playing = p; },
       speed(s) { state.speed = s; },
       view(name) { api._view = name; setView(name); },
       dispose() { state.dead = true; },
+      hasModel() { return !!MD; },
       setK(k) { state.playing = false; state.phase = k / 2; },
       seek(ph) { state.phase = ((ph % 1) + 1) % 1; },
       getPhase() { return state.phase; },
       isPlaying() { return state.playing; },
       onTick: null,
-      inspect(k) { poseBody(k); const o = { fwd: api._fwd.toArray(), lat: LATERAL.has(state.vid) }; for (const key in api._joints) o[key] = api._joints[key].toArray(); return o; },
+      inspect(k) { if (MD) poseModel(k); else poseBody(k); const o = { fwd: api._fwd.toArray(), lat: LATERAL.has(state.vid) }; for (const key in api._joints) o[key] = api._joints[key].toArray(); return o; },
       muscles() { return musclesFor(state.vid); },
       ready: null,
     };
-    let renderer, scene, camera, controls, body = {}, propsGroup, ro, mats, _m, Z; const parts = [];
+    let renderer, scene, camera, controls, body = {}, propsGroup, ro, mats, _m, Z, MD = null; const parts = [];
     api.ready = loadThree().then(init).catch(() => { host.innerHTML = window.Art ? Art.svg(vid, 1) : ''; host.classList.add('no3d'); });
     return api;
 
     function init() {
       UP = UP || new THREE.Vector3(0, 1, 0); _m = new THREE.Matrix4(); Z = new THREE.Vector3(0, 0, 1);
-      const dark = isDark();
-      try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { throw e; }
+      const dark = true; // dark studio backdrop (matches the anatomy references)
+      try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false }); } catch (e) { throw e; }
+      renderer.setClearColor(0x17191d, 1);
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputEncoding = THREE.sRGBEncoding;
@@ -87,14 +158,15 @@
       controls = new THREE.OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
       controls.minDistance = 3; controls.maxDistance = 12; controls.maxPolarAngle = Math.PI * 0.53;
-      scene.add(new THREE.HemisphereLight(0xffffff, dark ? 0x22252b : 0x8a857c, dark ? 0.6 : 0.55));
-      const sun = new THREE.DirectionalLight(0xffffff, dark ? 0.95 : 0.9); const rim = new THREE.DirectionalLight(0xffffff, 0.35); rim.position.set(-3, 3, -4); scene.add(rim);
+      scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a1c20, 0.55));
+      const sun = new THREE.DirectionalLight(0xfff4e8, 1.15); const rim = new THREE.DirectionalLight(0xbcd2ff, 0.7); rim.position.set(-3, 3.5, -4); scene.add(rim);
+      const fill = new THREE.DirectionalLight(0xffffff, 0.3); fill.position.set(3, 1, -2); scene.add(fill);
       sun.position.set(2.5, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
       Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
       scene.add(sun);
-      const floor = new THREE.Mesh(new THREE.CircleGeometry(3.4, 64), new THREE.MeshStandardMaterial({ color: dark ? 0x23272e : 0xe7e2d8, roughness: 1 }));
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(3.4, 64), new THREE.MeshStandardMaterial({ color: 0x040405, roughness: 1 }));
       floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-      const grid = new THREE.PolarGridHelper(3.4, 8, 6, 48, dark ? 0x3a404a : 0xcfc8bb, dark ? 0x30353d : 0xd9d3c8); grid.position.y = 0.002; scene.add(grid);
+      const grid = new THREE.PolarGridHelper(3.4, 8, 6, 48, 0x34383f, 0x2c3036); grid.position.y = 0.002; scene.add(grid);
       const accent = new THREE.Color(cssColor('--accent', '#ff5a36'));
       mats = {
         skin: new THREE.MeshStandardMaterial({ color: dark ? 0xa4a8ae : 0x9b9ea3, roughness: .7, metalness: 0 }),
@@ -106,8 +178,8 @@
         wt: new THREE.MeshStandardMaterial({ color: dark ? 0x3a3f47 : 0x2e3238, roughness: .4, metalness: .5 }),
         wall: new THREE.MeshStandardMaterial({ color: dark ? 0x3b414b : 0xd8d2c6, roughness: 1, transparent: true, opacity: .28, depthWrite: false }),
       };
-      buildBody();
       propsGroup = new THREE.Group(); scene.add(propsGroup); buildProps();
+      loadModel().then(buildModel).catch(() => { buildBody(); });
       setView(opts.view || 'focus');
       ro = new ResizeObserver(resize); ro.observe(host); resize();
       requestAnimationFrame(loop);
@@ -134,6 +206,140 @@
       if (face.y < -0.5) { v.addScaledVector(new THREE.Vector3(tdir.x, 0, 0), 0.9); v.y = 0.04; } // muscles face the floor: look from low in front
       else v.y = Math.min(0.55, Math.max(0.2, v.y + 0.3));
       return v;
+    }
+    // ---- realistic model: skinned mesh driven by our 2D poses ----
+    function buildModel(M) {
+      if (state.dead) return;
+      const mat = anatomyMaterial(M.meta);
+      const bones = M.meta.bones.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
+      const skel = new THREE.Skeleton(bones, M.meta.bones.map(b => M.restInv[b].clone()));
+      const mesh = new THREE.SkinnedMesh(M.geo, mat); mesh.bind(skel, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+      scene.add(mesh);
+      MD = { mesh, bones, meta: M.meta, restM: M.restM, restInv: M.restInv, mat, rig: M.meta.rig, BI: Object.fromEntries(M.meta.bones.map((b, i) => [b, i])) };
+      paintModel(); buildProps();
+    }
+    function paintModel() {
+      if (!MD) return;
+      const m = musclesFor(state.vid), arr = MD.mat.userData.uState.value;
+      MD.meta.groups.forEach((g, i) => { arr[i] = m.P.includes(g) ? 2 : m.S.includes(g) ? 1 : 0; });
+    }
+    function anchorHand(h, pr, sgz) {
+      const W = (x, y) => new THREE.Vector3((x - 100) * S, y, sgz);
+      if (h[1] >= 146.5) return W(h[0], 0.035);
+      if (pr.bar && Math.abs(h[1] - pr.bar[2]) < 4) return W(h[0], (FLOOR - pr.bar[2]) * S + (state.barDY || 0));
+      if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) return W(h[0], (FLOOR - pr.rail[2]) * S + 0.03);
+      if (pr.par && Math.abs(h[1] - pr.par[1]) < 4) return W(h[0], (FLOOR - pr.par[1]) * S + 0.03);
+      if (pr.chair && Math.abs(h[1] - pr.chair[2]) < 4 && h[0] >= pr.chair[0] - 4 && h[0] <= pr.chair[1] + 4) return W(h[0], (FLOOR - pr.chair[2]) * S + 0.03);
+      return null;
+    }
+    function anchorFoot(f, pr, sgz, ankleH) {
+      if (f[1] >= 148) return new THREE.Vector3((f[0] - 100) * S, ankleH, sgz);
+      if (pr.chair && Math.abs(f[1] - pr.chair[2]) < 6 && f[0] >= pr.chair[0] - 6 && f[0] <= pr.chair[1] + 6) return new THREE.Vector3((f[0] - 100) * S, (FLOOR - pr.chair[2]) * S + ankleH * 0.7, sgz);
+      return null;
+    }
+    function poseModel(k) {
+      const { j, pr } = Art.pose(state.vid, k); const R = MD.rig, J = {};
+      const LAT = LATERAL.has(state.vid), PUSH = PUSHERS.has(state.vid), SQ = SQUATS.has(state.vid);
+      const tdir = new THREE.Vector3().subVectors(V(j.sh, 0), V(j.hip, 0)).normalize();
+      const fwd = new THREE.Vector3(j.front[0], -j.front[1], 0); fwd.addScaledVector(tdir, -fwd.dot(tdir)).normalize(); api._fwd = fwd.clone();
+      const hipW = V(j.hip, 0);
+      const tight = pr.wt === 'kbhand';
+      let grip = LAT ? 0.4 : tight ? 0.08 : pr.bar ? 0.3 : pr.rail || pr.par ? 0.23 : PUSH ? 0.3 : R.shoulderHalf;
+      if (state.vid === 'wu-jacks') grip = R.shoulderHalf + 0.9 * Math.sin(Math.PI * k);
+      const fzs = state.vid === 'wu-jacks' ? R.hipHalf + 0.3 * k : SQ ? 0.2 : R.hipHalf;
+      const armS = (R.ua + R.fa) / 1.0, legS = (R.th + R.sh) / 1.2;
+      const sides = [['N', 1, j.hand, j.foot, j.el, j.ep], ['F', -1, j.hand2, j.foot2, j.el2, j.ep]];
+      const torsoAt = (h) => basisM(fwd, tdir, h);
+      const T = (Mt, p) => new THREE.Vector3(...p).applyMatrix4(MD.restInv.torso).applyMatrix4(Mt);
+      let Mt = torsoAt(hipW);
+      const solve = (Mt) => {
+        const out = {};
+        for (const [s, sg, ha, ft] of sides) {
+          const S0 = T(Mt, R.joints[s === 'N' ? 'shoulderR' : 'shoulderL']), H0 = T(Mt, R.joints[s === 'N' ? 'hipR' : 'hipL']);
+          const aH = anchorHand(ha, pr, sg * grip), aF = anchorFoot(ft, pr, sg * fzs, R.ankleH);
+          const fH = S0.clone().add(new THREE.Vector3().subVectors(V(ha, 0), V(j.sh, 0)).multiplyScalar(armS)); fH.z = sg * grip;
+          const fF = H0.clone().add(new THREE.Vector3().subVectors(V(ft, 0), V(j.hip, 0)).multiplyScalar(legS)); fF.z = sg * fzs;
+          out[s] = { sg, S0, H0, aH, aF, tH: aH || fH, tF: aF || fF, freeH: fH };
+        }
+        return out;
+      };
+      let L = solve(Mt);
+      if (pr.bar && state.barDY == null && k === 0) { state.barDY = (L.N.freeH.y + L.F.freeH.y) / 2 - (FLOOR - pr.bar[2]) * S + (L.N.aF || L.F.aF ? 0 : 0.42); L = solve(Mt); } // free hangs: lift so the feet clear the floor
+      const anyH = L.N.aH || L.F.aH, anyF = L.N.aF || L.F.aF;
+      if (anyH && !anyF) {
+        // hanging / supporting on the hands: move the body so the arms keep the pose's shape and the hands stay on the bar
+        const d = new THREE.Vector3(); let c = 0;
+        for (const s of ['N', 'F']) if (L[s].aH) { d.add(new THREE.Vector3().subVectors(L[s].aH, L[s].freeH)); c++; }
+        d.multiplyScalar(1 / c); d.z = 0; Mt = torsoAt(hipW.clone().add(d)); L = solve(Mt);
+      }
+      const ikAll = () => {
+        for (const s of ['N', 'F']) {
+          const o = L[s], sg = o.sg;
+          let pole = new THREE.Vector3(j.ep[0], -j.ep[1], 0);
+          if (LAT) pole = tdir.clone().negate().add(new THREE.Vector3(0, 0, sg * 1.3));
+          [o.E, o.Hd] = ik3(o.S0, o.tH, R.ua, R.fa, pole, PIKE.has(state.vid) ? sg * 0.35 : PUSH ? sg * 0.75 : 0);
+          [o.K, o.A] = ik3(o.H0, o.tF, R.th, R.sh, fwd.clone(), SQ ? sg * 0.35 : 0);
+        }
+      };
+      ikAll();
+      if (anyH && anyF) {
+        // both hands and feet planted: if the hands fall short, shift the body toward them once
+        const d = new THREE.Vector3(); let c = 0;
+        for (const s of ['N', 'F']) if (L[s].aH) { d.add(new THREE.Vector3().subVectors(L[s].aH, L[s].Hd)); c++; }
+        d.multiplyScalar(1 / c); d.z = 0;
+        if (d.length() > 0.012) { Mt = torsoAt(hipW.clone().add(d.multiplyScalar(0.9))); L = solve(Mt); ikAll(); }
+      }
+      if (anyH) {
+        // never fold the elbows past ~45°: keep the shoulders at least 55% of the arm's reach from a planted hand
+        const d = new THREE.Vector3(); let c = 0; const minD = 0.55 * (R.ua + R.fa);
+        for (const s of ['N', 'F']) { const o = L[s]; if (!o.aH) continue; const v = new THREE.Vector3().subVectors(o.S0, o.aH); const l = v.length(); if (l < minD) { d.add(v.normalize().multiplyScalar(minD - l)); c++; } }
+        if (c) { d.multiplyScalar(1 / c); d.z = 0; Mt = torsoAt(new THREE.Vector3().setFromMatrixPosition(Mt).add(d)); L = solve(Mt); ikAll(); }
+      }
+      // ---- bone matrices
+      const setB = (name, m) => { MD.bones[MD.BI[name]].matrixWorld.copy(m); };
+      const child = (Mparent, parent, name) => Mparent.clone().multiply(MD.restInv[parent]).multiply(MD.restM[name]);
+      setB('torso', Mt);
+      const neckW = T(Mt, R.joints.neck);
+      const hdir = new THREE.Vector3().subVectors(V(j.head, 0), V(j.sh, 0)).normalize();
+      setB('head', basisM(perp(fwd, hdir, fwd), hdir, neckW));
+      const out = {};
+      for (const s of ['N', 'F']) {
+        const o = L[s], sg = o.sg;
+        const ua = new THREE.Vector3().subVectors(o.E, o.S0).normalize(), fa = new THREE.Vector3().subVectors(o.Hd, o.E).normalize();
+        const tip = new THREE.Vector3().subVectors(o.E, o.S0.clone().add(o.Hd).multiplyScalar(.5));
+        const armFront = perp(tip.lengthSq() > 4e-4 ? tip.clone().negate() : fwd, ua, fwd);
+        const Mua = basisM(armFront, ua, o.S0), Mfa = basisM(perp(armFront, fa, fwd), fa, o.E);
+        setB('ua' + s, Mua); setB('fa' + s, Mfa);
+        let Mha = child(Mfa, 'fa' + s, 'ha' + s);
+        if (o.aH && o.aH.y < 0.06 + (pr.par ? 0.4 : 0) + (pr.chair ? 1.2 : 0) && !pr.bar && !(pr.rail && o.aH.y > 0.5)) {
+          // palm flat on the floor / parallettes / chair, fingers pointing where the head points
+          const fx = Math.abs(tdir.x) > 0.5 ? Math.sign(tdir.x) : (Math.sign(fwd.x) || 1); const fingers = new THREE.Vector3(fx, 0, 0);
+          const wrist = new THREE.Vector3().setFromMatrixPosition(Mha);
+          Mha = basisM(new THREE.Vector3(0, -1, 0), fingers, wrist);
+        }
+        setB('ha' + s, Mha);
+        const th = new THREE.Vector3().subVectors(o.K, o.H0).normalize(), sn = new THREE.Vector3().subVectors(o.A, o.K).normalize();
+        const kt = new THREE.Vector3().subVectors(o.K, o.H0.clone().add(o.A).multiplyScalar(.5));
+        const legFront = perp(kt.lengthSq() > 4e-4 ? kt : fwd, th, fwd), shinFront = perp(legFront, sn, fwd);
+        const Mth = basisM(legFront, th, o.H0), Msh = basisM(shinFront, sn, o.K);
+        setB('th' + s, Mth); setB('sh' + s, Msh);
+        let Mft = child(Msh, 'sh' + s, 'ft' + s);
+        if (o.aF && o.aF.y < 0.2 && sn.y < -0.55) {
+          // standing on the floor: foot flat, toes forward
+          let tx = new THREE.Vector3(fwd.x, 0, 0); if (tx.lengthSq() < 0.04) tx.set(Math.sign(tdir.x) || 1, 0, 0); tx.normalize();
+          Mft = basisM(tx, new THREE.Vector3(0, -1, 0), o.A);
+        }
+        setB('ft' + s, Mft);
+        J[s] = { hand: o.Hd };
+        Object.assign(out, { [(s === 'N' ? 'n' : 'f') + 'sh']: o.S0, [(s === 'N' ? 'n' : 'f') + 'hp']: o.H0, [(s === 'N' ? 'n' : 'f') + 'el']: o.E, [(s === 'N' ? 'n' : 'f') + 'ha']: o.Hd, [(s === 'N' ? 'n' : 'f') + 'kn']: o.K, [(s === 'N' ? 'n' : 'f') + 'ft']: o.A });
+      }
+      api._joints = out;
+      if (propsGroup && propsGroup.userData.wt) {
+        const W = propsGroup.userData.wt;
+        if (W.kind === 'kb') W.m.position.copy(J.N.hand).add(new THREE.Vector3(0, -0.2, 0));
+        if (W.kind === 'feet') W.m.position.copy(out.nft.clone().add(out.fft).multiplyScalar(.5)).add(new THREE.Vector3(0, -0.05, 0));
+        if (W.kind === 'hand') { W.m.position.copy(J.N.hand); if (W.m2) W.m2.position.copy(J.F.hand); }
+      }
     }
     function centerOf() {
       const { j } = Art.pose(state.vid, 0.5); const pts = Object.values(j);
@@ -281,7 +487,8 @@
       propsGroup.clear(); propsGroup.userData = {};
       const { j, pr } = Art.pose(state.vid, 0);
       const Y = y => (FLOOR - y) * S, X = x => (x - 100) * S;
-      if (pr.bar) { const [a, b, y] = pr.bar, x = X(j.hand[0]), w = 0.62; rod(new THREE.Vector3(x, Y(y), -w), new THREE.Vector3(x, Y(y), w), 0.035, mats.prop); for (const z of [-w, w]) rod(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, Y(y), z), 0.04, mats.prop); }
+      if (pr.bar && MD) { state.barDY = null; poseModel(0); }
+      if (pr.bar) { const [a, b, y0] = pr.bar, y = y0 - (MD && state.barDY ? state.barDY / S : 0), x = X(j.hand[0]), w = 0.62; rod(new THREE.Vector3(x, Y(y), -w), new THREE.Vector3(x, Y(y), w), 0.035, mats.prop); for (const z of [-w, w]) rod(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, Y(y), z), 0.04, mats.prop); }
       if (pr.rail) { const [a, b, y] = pr.rail; for (const z of [-0.23, 0.23]) { rod(new THREE.Vector3(X(a), Y(y), z), new THREE.Vector3(X(b), Y(y), z), 0.03, mats.prop); for (const x of [a + 6, b - 6]) rod(new THREE.Vector3(X(x), 0, z), new THREE.Vector3(X(x), Y(y), z), 0.035, mats.prop); } }
       if (pr.par) { const [x, y] = pr.par; for (const z of [-0.23, 0.23]) { rod(new THREE.Vector3(X(x - 12), Y(y), z), new THREE.Vector3(X(x + 12), Y(y), z), 0.025, mats.prop); rod(new THREE.Vector3(X(x - 10), Y(y), z), new THREE.Vector3(X(x - 13), 0, z), 0.02, mats.prop); rod(new THREE.Vector3(X(x + 10), Y(y), z), new THREE.Vector3(X(x + 13), 0, z), 0.02, mats.prop); } }
       if (pr.chair) { const [a, b, y] = pr.chair, w = X(b) - X(a), cx = (X(a) + X(b)) / 2, top = Y(y); box(w, 0.08, 0.6, mats.wood, cx, top - 0.04, 0); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.06, top - 0.08, 0.06, mats.wood, cx + sx * (w / 2 - 0.05), (top - 0.08) / 2, sz * 0.25); }
@@ -303,12 +510,12 @@
       if (state.dead) { try { controls.dispose(); renderer.dispose(); ro.disconnect(); } catch (e) { } return; }
       const dt = now - state.last; state.last = now;
       if (state.playing) state.phase = (state.phase + dt * state.speed / 2600) % 1;
-      poseBody(Art.easeK(state.phase));
+      if (MD) poseModel(Art.easeK(state.phase)); else if (body.pelvis) poseBody(Art.easeK(state.phase));
       if (api.onTick) try { api.onTick(state.phase, state.playing); } catch (e) { }
       controls.update(); renderer.render(scene, camera);
       requestAnimationFrame(loop);
     }
   }
-  const MNAMES = { pecs: 'Chest', lats: 'Lats', traps: 'Traps & upper back', lowback: 'Lower back', glutes: 'Glutes', abs: 'Abs & core', fdelts: 'Front shoulders', sdelts: 'Side shoulders', rdelts: 'Rear shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms & grip', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
+  const MNAMES = { pecs: 'Chest', lats: 'Lats', traps: 'Traps & upper back', lowback: 'Lower back', glutes: 'Glutes', abs: 'Abs & core', fdelts: 'Front shoulders', sdelts: 'Side shoulders', rdelts: 'Rear shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms & grip', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves', adductors: 'Inner thighs', serratus: 'Serratus (side ribs)', shin: 'Shins', neck: 'Neck' };
   window.Art3D = { mount, preload: loadThree, raw: vid => musclesFor(vid), names: MNAMES, muscles: vid => { const m = musclesFor(vid); return { main: m.P.map(x => MNAMES[x]), help: m.S.map(x => MNAMES[x]) }; } };
 })();

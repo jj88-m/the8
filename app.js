@@ -418,7 +418,8 @@ function vSettings() {
     ${Object.entries(EQUIP).map(([k, l]) => `<div class="setrow"><b>${l}</b><label class="switch"><input type="checkbox" data-chg="equip" data-k="${k}" ${st.equip[k] ? 'checked' : ''} aria-label="${l}"><i></i></label></div>`).join('')}</section>
   <section class="card"><h3>Your data</h3><p class="small muted" style="margin-bottom:10px">${Sync.status === 'cloud' ? 'Saved to your Claude account — the same data shows on your iPhone and your Huawei.' : 'Saved on this device. Export a backup now and then.'} ${S.sessions.length} workouts logged.</p>
     <div class="row wrap"><button class="btn sm" data-act="export">Export backup</button><button class="btn sm" data-act="import">Import backup</button><button class="btn sm ghost" data-act="reset">Reset everything</button></div></section>
-  <p class="tiny muted" style="text-align:center;margin-top:18px">Routine based on the “8 exercises” full-body method. Stop if anything hurts.</p>`;
+  <p class="tiny muted" style="text-align:center;margin-top:18px">Routine based on the “8 exercises” full-body method. Stop if anything hurts.</p>
+  <p class="tiny muted" style="text-align:center">3D anatomy: BodyParts3D, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" style="color:inherit">CC Attribution 4.0 International</a> (simplified and rigged for this app).</p>`;
 }
 
 /* ============ 3D stage ============ */
@@ -452,7 +453,7 @@ function bodyMap(sc) {
   const front = base + both('traps', 12, 42, 8, 4, 20) + both('sdelts', 31, 56, 6, 10) + both('fdelts', 26, 54, 9, 10) + both('pecs', 13, 66, 13, 10) +
     both('biceps', 34, 80, 6.5, 13, 8) + both('forearms', 38, 108, 6, 15, 8) +
     [0, 1, 2].map(i => both('abs', 6, 86 + i * 13, 5.5, 5.5)).join('') + both('abs', 21, 104, 5, 15) +
-    both('quads', 13, 162, 10, 27) + both('quads', 19, 178, 5, 12) + both('calves', 12, 214, 6, 17);
+    both('quads', 13, 162, 10, 27) + both('quads', 19, 178, 5, 12) + both('adductors', 5, 152, 3.5, 15) + both('serratus', 22, 84, 3.5, 7) + both('calves', 12, 214, 6, 17);
   const back = base + `<path d="M46 40 L74 40 L66 82 L54 82 Z" fill="${col('traps')}"/>` + both('rdelts', 27, 55, 9, 10) + both('sdelts', 31, 58, 6, 10) +
     both('lats', 17, 86, 11, 21, 10) + both('triceps', 34, 80, 7, 14, 8) + both('forearms', 38, 108, 6, 15, 8) + both('lowback', 5, 112, 4, 12) +
     both('glutes', 11, 142, 12, 13) + both('hamstrings', 12, 178, 9, 25) + both('calves', 12, 212, 8, 17);
