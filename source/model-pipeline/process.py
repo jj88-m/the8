@@ -64,6 +64,29 @@ def decimate(m, n):
     v, f = fast_simplification.simplify(m.vertices.astype(np.float32), m.faces.astype(np.int32), target_reduction=1 - n / len(m.faces))
     return trimesh.Trimesh(v, f, process=True)
 
+def clean(m, k=3.0):
+    # drop needle triangles (very long edge or nearly zero width) and keep only the main piece
+    T_ = m.triangles; e = np.stack([np.linalg.norm(T_[:, a] - T_[:, b], axis=1) for a, b in ((0, 1), (1, 2), (0, 2))], 1); L_ = e.max(1)
+    area = m.area_faces; med = np.median(L_)
+    keep = ~((L_ > 2.5 * med) & (area / (L_ ** 2 + 1e-12) < 0.06))
+    m = trimesh.Trimesh(m.vertices, m.faces[keep], process=True)
+    print('clean: dropped', int((~keep).sum()), 'of', len(keep)); return m
+def in_extremity(V):
+    # inside the hand or foot skin: forearm/shin tendons and the small bones there would only poke through the skin
+    out = np.zeros(len(V), bool)
+    for s_ in 'RL':
+        w, f = JR['wrist' + s_], JR['finger' + s_]; d = (f - w) / np.linalg.norm(f - w)
+        t = (V - w) @ d; r = np.linalg.norm((V - w) - np.outer(t, d), axis=1); out |= (t > 0.012) & (r < 0.14)
+        a = JR['ankle' + s_]; out |= (V[:, 1] < a[1] + 0.035) & (np.abs(V[:, 2] - a[2]) < 0.13)
+    return out
+NEEDLES = [0]
+def drop_inside(m):
+    bad = in_extremity(m.vertices)[m.faces].any(1)
+    T_ = m.triangles; L_ = np.max(np.stack([np.linalg.norm(T_[:, a] - T_[:, b], axis=1) for a, b in ((0, 1), (1, 2), (0, 2))], 1), 1)
+    needle = (L_ > 0.03) & (m.area_faces / (L_ ** 2 + 1e-12) < 0.012); NEEDLES[0] += int(needle.sum()); bad |= needle
+    if bad.all(): return None
+    if not bad.any(): return m
+    m2 = trimesh.Trimesh(m.vertices, m.faces[~bad], process=True); m2.remove_unreferenced_vertices(); return m2
 parts = []
 areas = {}
 print('loading...')
@@ -98,16 +121,24 @@ for k, d in enumerate(dirs):
 r[np.isnan(r)] = np.nanmin(r)  # nothing there (under the chin): close the bottom
 nbr = [[] for _ in dirs]
 for a, b in ico.edges_unique: nbr[a].append(b); nbr[b].append(a)
-for _ in range(45): r = np.array([0.5 * r[k] + 0.5 * r[nbr[k]].mean() for k in range(len(r))])  # erase face/ears, keep outline
+NB_ = [np.array(x) for x in nbr]
+def smooth_r(r, it, mask=None):
+    for _ in range(it):
+        r2 = np.array([0.5 * r[k] + 0.5 * r[NB_[k]].mean() for k in range(len(r))])
+        r = r2 if mask is None else np.where(mask, r2, r)
+    return r
+r = smooth_r(r, 45)  # erase face/ears, keep outline
 head = trimesh.Trimesh(cen + dirs * r[:, None], ico.faces, process=True)
 # a short neck so the head sits on the shoulders
 nb = JR['neck'] + np.array([0.01, 0, 0]); neck = trimesh.creation.cylinder(radius=0.085, segment=[nb - [0, 0.02, 0], nb + [0.02, 0.17, 0]], sections=28)
-skins = [dict(id='head', m=head, name='head', group='skin', kind='head', seg='head'), dict(id='neck', m=neck, name='neck', group='skin', kind='skin', seg='head')]
+skins = [dict(id='head', m=head, name='head', group='skin', kind='head', seg='head')]  # the neck is built from real neck muscles, not a skin tube
 for n in 'NF':
-    skins.append(dict(id='hand' + n, m=decimate(crop(hand_masks[n]), 3500), name='hand', group='skin', kind='skin', seg='ha' + n))
-    skins.append(dict(id='foot' + n, m=decimate(crop(foot_masks[n]), 2500), name='foot', group='skin', kind='skin', seg='ft' + n))
+    skins.append(dict(id='hand' + n, m=decimate(crop(hand_masks[n]), 8000), name='hand', group='skin', kind='skin', seg='ha' + n))
+    skins.append(dict(id='foot' + n, m=decimate(crop(foot_masks[n]), 4000), name='foot', group='skin', kind='skin', seg='ft' + n))
 for sp in skins:
-    if sp['id'] not in ('head', 'neck'): trimesh.smoothing.filter_taubin(sp['m'], iterations=8); trimesh.repair.fill_holes(sp['m']); trimesh.repair.fix_normals(sp['m'])
+    if sp['id'] not in ('head', 'neck'):
+        trimesh.smoothing.filter_taubin(sp['m'], iterations=8)
+        sp['m'] = clean(sp['m'])
 
 # ---- decimate by surface area (muscles get more triangles than hidden bones)
 BUDGET_M, BUDGET_B = 95000, 30000
@@ -120,6 +151,9 @@ for p in parts:
     else:
         n = max(120, int(BUDGET_M * a / am))
     p['m'] = decimate(p['m'], n)
+    p['m'] = drop_inside(p['m'])
+parts = [p for p in parts if p['m'] is not None and len(p['m'].faces) > 8]
+print('needles dropped', NEEDLES[0])
 print('tris', sum(len(p['m'].faces) for p in parts + skins))
 
 # ---- bone proximity skinning
@@ -218,19 +252,28 @@ def muscle_weights(V, t, ski0, ax):
 FACES_G = [None]
 BTREE = {}
 def field_weights(V, chain, faces, sigma=0.05):
+    chain = [b for b in chain if (lab == BI[b]).any()] or chain[:1]
     for b in chain:
-        if b not in BTREE: BTREE[b] = cKDTree(pts[lab == BI[b]])
+        if b not in BTREE: BTREE[b] = cKDTree(pts[lab == BI[b]]) if (lab == BI[b]).any() else None
+    if len(chain) == 1 or any(BTREE[b] is None for b in chain):
+        I = np.zeros((len(V), 2), np.uint8); I[:, 0] = BI[chain[0]]; W = np.zeros((len(V), 2), np.float32); W[:, 0] = 1; return I, W
     D = np.stack([BTREE[b].query(V)[0] for b in chain], 1)
     E = np.exp(-(D - D.min(1, keepdims=True)) / sigma)
     # smooth over the surface so the blend has no seams inside a muscle
     nb = [[] for _ in range(len(V))]
     for a_, b_, c_ in faces: nb[a_] += [b_, c_]; nb[b_] += [a_, c_]; nb[c_] += [a_, b_]
     for _ in range(6): E = 0.5 * E + 0.5 * np.array([E[x].mean(0) if x else E[i] for i, x in enumerate(nb)])
+    if len(chain) == 3:  # keep the blend continuous: the middle bone always takes part, the two ends never at once
+        a_, m_, b_ = E[:, 0], E[:, 1], E[:, 2]; E = np.stack([np.maximum(0, a_ - b_), m_, np.maximum(0, b_ - a_)], 1)
     order = np.argsort(-E, 1)[:, :2]; I = np.zeros((len(V), 2), np.uint8); W = np.zeros((len(V), 2), np.float32)
     for k in range(2):
         I[:, k] = [BI[chain[j]] for j in order[:, k]] if len(chain) > 1 or k == 0 else BI[chain[0]]
         W[:, k] = np.take_along_axis(E, order[:, k:k + 1], 1)[:, 0] if (len(chain) > 1 or k == 0) else 0
     W /= W.sum(1, keepdims=True); return I, W
+def neck_blend(V):
+    # the neck bends along its whole length: torso below, head above, smooth in between
+    y0 = JR['neck'][1]; b = np.clip((V[:, 1] - (y0 - 0.24)) / 0.27, 0, 1); b = b * b * (3 - 2 * b)
+    I = np.zeros((len(V), 2), np.uint8); I[:, 0] = BI['torso']; I[:, 1] = BI['head']; W = np.stack([1 - b, b], 1).astype(np.float32); return I, W
 skw0_g = [None]
 def _rigid(ski0):
     W = np.zeros((len(ski0), 2), np.float32); W[:, 0] = 1; return W
@@ -250,6 +293,7 @@ for p in parts:
     if p['kind'] == 'bone':
         ski = np.zeros((n, 2), np.uint8); ski[:, 0] = BI[p['seg']]; skw = np.zeros((n, 2), np.float32); skw[:, 0] = 1
         if 'patella' in p['name']: ski[:, 1] = BI['th' + p['seg'][2]]; skw[:, 0] = 0.5; skw[:, 1] = 0.5  # kneecap rides between thigh and shin
+        if re.search(r'cervical vertebra|hyoid', p['name']): ski, skw = neck_blend(V)
         fib = np.zeros((n, 3)); ten = np.zeros(n)
         mid = np.full(n, 0xFFFF, np.uint16); prf = np.zeros(n)
     else:
@@ -259,6 +303,8 @@ for p in parts:
         fib = np.tile(ax, (n, 1)); e = np.abs(2 * t - 1)
         ten = np.clip((e - 0.84) / 0.12, 0, 1)
         if p['group'] in ('abs', 'lats', 'traps', 'serratus', 'pecs'): ten *= 0.35  # broad flat muscles: little visible tendon
+        if p['group'] == 'neck' or p['name'] == 'trachea':
+            ski, skw = neck_blend(V); add(m, GI[p['group']] if p['group'] in GI else GI['none'], ski, skw, fib, ten); continue
         skw0_g[0] = skw; FACES_G[0] = m.faces; ski, skw, info = muscle_weights(V, t, ski, ax); LOG.append((p['name'], p['group'], info and (BONES[info['a']], BONES[info['b']]), BONES[ski[0,0]]))
         mid = np.full(n, 0xFFFF, np.uint16); prf = np.zeros(n)
         if info:  # crosses a joint: record its two attachment points so the belly can bulge as it shortens
@@ -278,6 +324,10 @@ for sp in skins:
         ski[:, 1] = BI['sh' + sp['seg'][2]]; skw[:, 0] = 1 - b; skw[:, 1] = b
     add(sp['m'], GI['skin'], ski, skw, np.zeros((n, 3)), np.zeros(n))
 
+# slim deep-neck core (behind the neck muscles) so the gaps between them don't show through
+y0n = JR['neck'][1]; nc = trimesh.creation.cylinder(radius=1, segment=[[0, 0, 0], [0, 1, 0]], sections=24)
+nc.vertices[:, 0] *= 0.062; nc.vertices[:, 2] *= 0.052; nc.vertices[:, 1] = y0n - 0.26 + nc.vertices[:, 1] * 0.3; nc.vertices[:, 0] += JR['neck'][0] - 0.005
+ski_c, skw_c = neck_blend(nc.vertices); add(nc, GI['none'], ski_c, skw_c, np.zeros((len(nc.vertices), 3)), np.zeros(len(nc.vertices)))
 P = np.vstack(POS).astype(np.float32); Nn = np.vstack(NRM); SI = np.vstack(SKI); SW = np.vstack(SKW); G = np.concatenate(GRP)
 F = np.vstack(FIB); T = np.concatenate(TEN); I = np.vstack(IDX).astype(np.uint32); MI = np.concatenate(MID).astype(np.uint16); PR = np.concatenate(PRF)
 lo, hi = P.min(0), P.max(0); q = np.round((P - lo) / (hi - lo) * 65535).astype(np.uint16)

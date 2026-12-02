@@ -92,7 +92,7 @@
         const A = P3(a), B = P3(b), C = P3(c), u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], w = [C[0] - B[0], C[1] - B[1], C[2] - B[2]];
         const L = Math.sqrt(Math.max(u[0] ** 2 + u[1] ** 2 + u[2] ** 2, v[0] ** 2 + v[1] ** 2 + v[2] ** 2, w[0] ** 2 + w[1] ** 2 + w[2] ** 2));
         const cx = u[1] * v[2] - u[2] * v[1], cy = u[2] * v[0] - u[0] * v[2], cz = u[0] * v[1] - u[1] * v[0], area = Math.sqrt(cx * cx + cy * cy + cz * cz) / 2;
-        return L > 0.035 && area / (L * L) < 0.04;
+        return L > 0.05 && area / (L * L) < 0.02;
       };
       const keep = []; for (let t = 0; t < ni; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (!(hide(a) || hide(b) || hide(c) || sliver(a, b, c))) keep.push(a, b, c); }
       geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1)); geo.computeBoundingSphere();

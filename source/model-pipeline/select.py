@@ -34,3 +34,5 @@ json.dump(sel,open('/home/claude/bp3d/build/selection.json','w'),indent=1)
 import collections
 print(len(sel), collections.Counter(v['group'] for v in sel.values()))
 open('/home/claude/bp3d/build/paths.txt','w').write('\n'.join(f'assets/BodyParts3D_data/stl/{i}.stl' for i in sel))
+# NOTE (v3): neck muscles (scalenes, splenius, semispinalis capitis, longissimus capitis, strap muscles, longus colli/capitis),
+# hyoid, cervical vertebrae and trachea were added to selection.json by hand after this script ran.
