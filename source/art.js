@@ -47,7 +47,7 @@
 
   const STAND = { hip: [100, 90], t: -90, hand: [103, 95], foot: [100, 150], foot2: [96, 150] };
   const HB = { hip: [100, 109], t: -90, hand: [104, 16], foot: [84, 147], k: 'fwd' };            // hang bottom
-  const HT = { hip: [100, 74], t: -88, hand: [104, 16], foot: [88, 124], e: 'down' };            // hang top
+  const HT = { hip: [100, 66], t: -88, hand: [104, 16], foot: [88, 116], e: 'down' };            // hang top
   const BAR = { bar: [62, 150, 14] };
   const RAIL_ROW = { rail: [100, 180, 88] };
   const RAIL_DIP = { rail: [108, 192, 62] };
@@ -79,7 +79,7 @@
   const POSES = {
     'dead-hang': [HB, o(HB, { hip: [100, 108] })], 'scap-pull': [HB, o(HB, { hip: [100, 102] })],
     'neg-pullup': [HT, HB], 'pullup': [HB, HT], 'weighted-pullup': [HB, HT],
-    'assisted-pullup': [o(HB, { foot2: [74, 112], k2: 'fwd' }), o(HT, { foot2: [74, 112] })],
+    'assisted-pullup': [o(HB, { foot2: [74, 112], k2: 'fwd' }), o(HT, { hip: [100, 73], foot: [88, 123], foot2: [74, 112] })],
     'bent-row': [{ hip: [104, 145], t: -10, hand: [121, 88], foot: [80, 150], sup: 1 }, { hip: [104, 122], t: -38, hand: [121, 88], foot: [80, 150], sup: 1 }],
     'inv-row': [rowB, rowT], 'fe-row': [ferB, ferT],
     'db-row': [{ hip: [82, 98], t: -12, hand: [124, 140], hand2: [152, 112], e2: 'back', foot: [72, 150], foot2: [62, 150] },

@@ -32,7 +32,7 @@ const LS = 'the8.state.v1', LSP = 'the8.player.v1';
 function defaults() {
   return {
     v: 1, updatedAt: 0, welcomed: false,
-    settings: { voice: true, vol: 0.9, beep: true, warmup: true, rest: 90, upRule: 2, unit: 'kg', inc: 2, wake: true,
+    settings: { voice: true, vol: 0.9, beep: true, warmup: true, rest: 90, upRule: 2, unit: 'kg', inc: 2, wake: true, coach: true, tempo: 'beginner', tempoC: { ecc: 3, bot: 1, con: 2, top: 1 }, music: true,
       equip: { bar: true, dipbars: true, parallettes: true, dumbbell: true, chair: true, wall: true } },
     levels: { pullup: 'neg-pullup', row: 'bent-row', pushup: 'incline-pushup', dip: 'bench-dip', pike: 'incline-pike', squat: 'squat', split: 'supported-split', rdl: 'hip-hinge' },
     weights: {},
@@ -124,6 +124,7 @@ const monthKey = t => dkey(t).slice(0, 7);
 const Voice = {
   ctx: null, gain: null, buf: {}, q: Promise.resolve(), tok: 0, cur: null,
   unlock() {
+    try { if (S.settings.music && navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { }
     try {
       if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; this.ctx = new C(); this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination); }
       this.ctx.resume && this.ctx.resume();
@@ -392,10 +393,9 @@ function vGuideSlot(slot) {
   const lad = ladder(slot);
   return `<div class="top"><button class="btn sm ghost" data-act="go" data-h="guide">‹ Guide</button><span class="chip">${esc(s.group)}</span></div>
   <h1>${esc(sel.name)}</h1><p class="muted small" style="margin:4px 0 10px">${esc(s.muscles)}</p>
-  ${stage3d(sel.id)}${muscleLine(sel.id)}
+  ${stage3d(sel.id)}${muscleLine(sel.id)}${stepsBox(sel)}
   <div class="row wrap" style="margin:10px 0"><span class="chip">${sel.type === 'time' ? sel.min + '–' + sel.max + ' s hold' : sel.min + '–' + sel.max + ' reps'}${sel.perSide ? ' each side' : ''}</span>${sel.load ? '<span class="chip">Weighted</span>' : ''}${(sel.equip || []).map(e => `<span class="chip ${hasEquip({ equip: [e] }) ? '' : 'hot'}">${esc(EQUIP[e])}</span>`).join('')}</div>
-  <section class="card"><ol style="margin:0;padding-left:20px" class="stack">${sel.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
-  <div class="row wrap" style="margin-top:14px"><button class="btn sm" data-act="playcue" data-v="${sel.id}">▶ Hear the cue</button>${sel.id !== cur.id ? `<button class="btn pri sm" data-act="setlevel" data-slot="${slot}" data-v="${sel.id}">Train this version</button>` : `<span class="chip ok">Your current level</span>`}</div></section>
+  <section class="card"><div class="row wrap"><button class="btn sm" data-act="playcue" data-v="${sel.id}">▶ Hear the cue</button>${sel.type !== 'time' && coachPlan(sel.id) ? `<button class="btn sm" data-act="cdemo" data-v="${sel.id}">▶ Coach demo (2 reps)</button>` : ''}<button class="btn sm ghost" data-act="pace">Pace: ${paceName()}</button>${sel.id !== cur.id ? `<button class="btn pri sm" data-act="setlevel" data-slot="${slot}" data-v="${sel.id}">Train this version</button>` : `<span class="chip ok">Your current level</span>`}</div></section>
   <h3 style="margin:20px 0 8px">Progression ladder</h3>
   ${lad.map(v => `<button class="opt ${v.id === sel.id ? 'sel' : ''}" data-act="guidevar" data-slot="${slot}" data-v="${v.id}"><div class="thumb">${art(v.id)}</div><div class="grow"><b>L${v.level} · ${esc(v.name)}</b><p class="tiny muted">${v.type === 'time' ? v.min + '–' + v.max + 's' : v.min + '–' + v.max + ' reps'}${v.load ? ' · weighted' : ''}${hasEquip(v) ? '' : ' · needs ' + v.equip.filter(e => !S.settings.equip[e]).map(e => EQUIP[e].toLowerCase()).join(', ')}</p></div>${v.id === cur.id ? '<span class="chip ok">Now</span>' : ''}</button>`).join('')}`;
 }
@@ -409,6 +409,11 @@ function vSettings() {
     ${sw('voice', 'Voice cues', 'Kokoro “Heart” voice calls out exercises, sets, targets and rest')}
     <div class="setrow"><b>Volume</b><input type="range" min="0.2" max="1" step="0.1" value="${st.vol}" data-chg="vol" style="max-width:50%" aria-label="Voice volume"></div>
     ${sw('beep', 'Countdown beeps')}
+    ${sw('coach', 'Coach mode', 'Talks you through every rep: “Pull… hold… slowly down, two, three… that’s four.” The figure moves at the same pace.')}
+    <div class="setrow" style="display:block"><b>Rep pace</b><div style="margin-top:8px">${seg('tempo', [['beginner', 'Beginner'], ['advanced', 'Advanced'], ['pro', 'Pro'], ['custom', 'Custom']])}</div></div>
+    <p class="tiny muted">${esc(paceText())}</p>
+    ${st.tempo === 'custom' ? ['ecc', 'bot', 'con', 'top'].map(k => `<div class="setrow"><b>${{ ecc: 'Lowering', bot: 'Pause at the bottom', con: 'Lifting', top: 'Hold at the top' }[k]}</b><div class="row"><button class="btn icon sm" data-act="tc" data-k="${k}" data-d="-1" aria-label="Less">−</button><b class="num" style="min-width:40px;text-align:center">${st.tempoC[k]} s</b><button class="btn icon sm" data-act="tc" data-k="${k}" data-d="1" aria-label="More">+</button></div></div>`).join('') : ''}
+    ${sw('music', 'Music button', 'Shows a ♫ button in workouts that opens Spotify. The coach’s voice mixes over your music.')}
     <div class="setrow"><span></span><button class="btn sm" data-act="testvoice">▶ Test voice</button></div></section>
   <section class="card"><h3>Workout</h3>
     ${sw('warmup', 'Warm-up first', '3 minutes of guided moves before each workout')}
@@ -470,13 +475,172 @@ function muscleLine(vid) {
   const m = Art3D.muscles(vid); if (!m.main.length && !m.help.length) return '';
   return `<p class="mline small">${m.main.length ? `<span><i style="background:#d33a2c"></i><b>${m.main.join(', ')}</b></span>` : ''}${m.help.length ? `<span><i style="background:#f2925a"></i>${m.help.join(', ')}</span>` : ''}</p>`;
 }
+/* ============ coach: rep pace, voice and the figure in step ============ */
+const TEMPO = { beginner: { ecc: 3, bot: 1, con: 2, top: 1 }, advanced: { ecc: 3, bot: 0, con: 1, top: 1 }, pro: { ecc: 2, bot: 0, con: 1, top: 0 } };
+const NEG_ECC = { beginner: 5, advanced: 4, pro: 3 };
+function paceName() { return { beginner: 'Beginner', advanced: 'Advanced', pro: 'Pro', custom: 'Custom' }[S.settings.tempo] || 'Beginner'; }
+function tempoNow() { return S.settings.tempo === 'custom' ? S.settings.tempoC : TEMPO[S.settings.tempo] || TEMPO.beginner; }
+function paceText() { const t = tempoNow(); return `${paceName()}: lower ${t.ecc} s · pause ${t.bot} s · lift ${t.con} s${S.settings.tempo === 'pro' ? ' (fast)' : ''} · hold ${t.top} s. Negatives lower over ${S.settings.tempo === 'custom' ? Math.max(3, t.ecc) : NEG_ECC[S.settings.tempo]} s.`; }
+const COACHW = {
+  pullup: { su: 'su_bar', con: 'cw_pull', top: 'cw_hold', ecc: 'cw_slowdown', bot: 'cw_relax' },
+  row: { su: 'su_rows', con: 'cw_pull', top: 'cw_squeeze', ecc: 'cw_slowdown', bot: 'cw_relax' },
+  pushup: { su: 'su_floor', ecc: 'cw_lower', bot: 'cw_pause', con: 'cw_push', top: 'cw_hold' },
+  dip: { su: 'su_bars', ecc: 'cw_lower', bot: 'cw_pause', con: 'cw_pushup', top: 'cw_hold' },
+  pike: { su: 'su_pike', ecc: 'cw_head', bot: 'cw_pause', con: 'cw_push', top: 'cw_hold' },
+  squat: { su: 'su_stand', ecc: 'cw_sit', bot: 'cw_pause', con: 'cw_standup', top: 'cw_squeeze' },
+  split: { su: 'su_split', ecc: 'cw_down', bot: 'cw_pause', con: 'cw_drive', top: 'cw_hold' },
+  rdl: { su: 'su_stand', ecc: 'cw_hips', bot: 'cw_pause', con: 'cw_hipsfwd', top: 'cw_squeeze' },
+};
+const COACHV = {
+  'neg-pullup': { su: 'su_jump', neg: 1 }, 'neg-dip': { su: 'su_jump', neg: 1 }, 'scap-pull': { con: 'cw_shdown', ecc: 'cw_relax' },
+  'db-row': { su: 'su_weights' }, 'incline-pushup': { su: 'su_bars' }, 'bench-dip': { su: 'su_chair' }, 'db-press': { su: 'su_weights', con: 'cw_press', ecc: 'cw_lower' },
+  'goblet-squat': { su: 'su_weights' }, 'db-split': { su: 'su_weights' }, 'kb-rdl': { su: 'su_weights' },
+};
+const _dirC = {};
+function coachDir(vid) { // does the move start by lifting (pull-ups, rows, presses) or by lowering (push-ups, dips, squats)?
+  if (_dirC[vid]) return _dirC[vid];
+  if (!Art.has(vid)) return 'ecc';
+  const a = Art.pose(vid, 0).j, b = Art.pose(vid, 1).j, y = j => j.sh[1] + j.hand[1] + j.hip[1];
+  return (_dirC[vid] = y(b) < y(a) - 2 ? 'con' : 'ecc');
+}
+function coachPlan(vid) {
+  const v = VAR[vid]; if (!v || v.custom || v.type === 'time' || !Art.has(vid) || !COACHW[v.slot]) return null;
+  return Object.assign({}, COACHW[v.slot], COACHV[vid] || {}, { dir: (COACHV[vid] || {}).neg ? 'neg' : coachDir(vid) });
+}
+// one rep as timed segments; k0/k1 = figure position (0 = start pose, 1 = end pose)
+function repSegs(vid) {
+  const c = coachPlan(vid), t = tempoNow(), segs = [];
+  const add = (ph, d, k0, k1, cue) => { if (d > 0) segs.push({ ph, d, k0, k1, cue }); };
+  if (c.dir === 'neg') {
+    const e = S.settings.tempo === 'custom' ? Math.max(3, t.ecc) : NEG_ECC[S.settings.tempo] || 5;
+    add('top', 1, 0, 0, 'cw_hold'); add('ecc', e, 0, 1, 'cw_slowdown'); add('bot', 1, 1, 1, 'cw_relax'); add('reset', 2.5, 1, 0, 'cw_stepup');
+  } else if (c.dir === 'con') {
+    add('con', t.con, 0, 1, c.con); add('top', t.top, 1, 1, c.top); add('ecc', vid === 'tempo-squat' ? 4 : t.ecc, 1, 0, c.ecc); add('bot', t.bot, 0, 0, c.bot);
+  } else {
+    add('ecc', vid === 'tempo-squat' ? 4 : t.ecc, 0, 1, c.ecc); add('bot', t.bot, 1, 1, c.bot); add('con', t.con, 1, 0, c.con); add('top', t.top, 0, 0, c.top);
+  }
+  return segs;
+}
+// whole set: setup, every rep with its counts, rep calls near the end, side switch
+function coachTimeline(vid, reps, perSide) {
+  const c = coachPlan(vid), segs = [], ev = []; let t = 0;
+  const say = (at, id) => { if (CLIPS.has(id)) ev.push({ t: at, id }); };
+  const sides = perSide ? 2 : 1;
+  for (let side = 0; side < sides; side++) {
+    if (side === 1) { say(t, 'switch_side'); segs.push({ ph: 'switch', d: 4, k0: 0, k1: 0, t, rep: 0 }); t += 4; }
+    say(t, c.su); say(t + 1.7, 'cw_ready'); segs.push({ ph: 'setup', d: 3.2, k0: 0, k1: 0, t, rep: 0 }); t += 3.2;
+    for (let r = 1; r <= reps; r++) {
+      const one = repSegs(vid);
+      one.forEach((sg, i) => {
+        const last = i === one.length - 1, hold = sg.ph === 'top' || sg.ph === 'bot';
+        const call = r === reps ? 'rp_' + Math.min(30, r) : reps - r === 2 ? 'more_2' : reps - r === 1 ? 'last_1' : 'rp_' + Math.min(30, r);
+        if (last && hold && sg.d >= 0.9) say(t, call); // the rep call replaces the last hold's cue
+        else { say(t, sg.cue); for (let n = 2; n <= Math.floor(sg.d + 0.01) && n <= 8; n++) say(t + n - 1, 'n' + n); }
+        segs.push(Object.assign({ t, rep: r }, sg)); t += sg.d;
+        if (last && !(hold && sg.d >= 0.9)) { say(t, call); segs.push({ ph: 'ann', d: 0.9, k0: sg.k1, k1: sg.k1, t, rep: r }); t += 0.9; }
+      });
+    }
+    if (side === sides - 1) say(t, 'set_great');
+  }
+  return { segs, ev, total: t };
+}
+function coachAt(tl, t) {
+  let sg = tl.segs[tl.segs.length - 1];
+  for (const x of tl.segs) if (t < x.t + x.d) { sg = x; break; }
+  const u = Math.min(1, Math.max(0, (t - sg.t) / sg.d)), e = u * u * (3 - 2 * u);
+  return { sg, k: sg.k0 + (sg.k1 - sg.k0) * e, inPh: Math.min(sg.d, t - sg.t) };
+}
+// ---- steps under the figure, the current one lit up
+function stepTag(x, i, n) {
+  if (i === 0 && n >= 3) return 'setup'; // the first step sets you up
+  const s = x.toLowerCase(), t = [];
+  if (/\b(pause|hold|squeeze)\b/.test(s)) t.push('hold');
+  if (/\b(lower|down|bend|sit|hinge|descend|slowly|return)\b/.test(s)) t.push('ecc');
+  if (/\b(pull|push|press|stand|drive|rise|raise|lift|up|straighten)\b/.test(s)) t.push('con');
+  return t.join(' ') || 'setup';
+}
+function stepsBox(v) {
+  const st = v.steps || []; if (!st.length) return '';
+  return `<ol class="steps" data-sv="${v.id}">${st.map((x, i) => `<li data-tag="${stepTag(x, i, st.length)}">${esc(x)}</li>`).join('')}</ol>`;
+}
+function lightStep(root, vid, ph) {
+  const box = root && root.querySelector(`.steps[data-sv="${vid}"]`); if (!box) return;
+  const want = ph === 'top' || ph === 'bot' ? 'hold' : ph === 'reset' ? 'setup' : ph;
+  const lis = [...box.children]; let hit = lis.filter(li => li.dataset.tag.split(' ').includes(want));
+  if (!hit.length && (ph === 'top' || ph === 'bot' || ph === 'ann')) return; // keep the last lit step during short holds
+  if (!hit.length) hit = lis.filter(li => li.dataset.tag === 'setup').slice(0, 1);
+  lis.forEach(li => li.classList.toggle('on', hit.includes(li)));
+}
+function freePhase(vid, ph) { // free-running figure (2.6 s loop): which part of the rep is showing
+  const dir = coachDir(vid), k = ph < .5 ? ph * 2 : 2 - ph * 2, moving = k > .12 && k < .88;
+  const atA = k <= .12, toB = ph < .5;
+  if (!moving) return atA ? (dir === 'con' ? 'setup' : 'top') : (dir === 'con' ? 'top' : 'bot');
+  return toB ? (dir === 'con' ? 'con' : 'ecc') : (dir === 'con' ? 'ecc' : 'con');
+}
+// ---- running a coached set (or a demo in the guide)
+let CO = null;
+function coachRun(host, vid, reps, perSide, ui) {
+  coachHalt();
+  const m = host && host._m, tl = coachTimeline(vid, reps, perSide);
+  CO = { vid, tl, t0: performance.now(), fired: 0, m, ui, root: host && host.parentElement, raf: 0, paused: null };
+  Voice.preload([...new Set(tl.ev.map(e => e.id))]);
+  if (m) m.play(false);
+  const step = () => {
+    if (!CO) return;
+    if (P && P.pauseAt) { if (!CO.paused) CO.paused = performance.now(); CO.raf = requestAnimationFrame(step); return; }
+    if (CO.paused) { CO.t0 += performance.now() - CO.paused; CO.paused = null; }
+    const t = (performance.now() - CO.t0) / 1000;
+    while (CO.fired < tl.ev.length && tl.ev[CO.fired].t <= t) { const e = tl.ev[CO.fired++]; if (t - e.t < 0.6) Voice.say([e.id], { interrupt: true }); }
+    const a = coachAt(tl, t);
+    if (CO.m) CO.m.setK(a.k);
+    const rootNow = (CO.m && document.contains(host) ? host : document.querySelector('.stage3d')) ;
+    lightStep(rootNow && rootNow.parentElement, vid, a.sg.ph);
+    CO.cur = a; CO.ui && CO.ui(a, t, tl);
+    if (t >= tl.total + 0.3) { const done = CO.ui; coachHalt(); done && done(null, t, tl, true); return; }
+    CO.raf = requestAnimationFrame(step);
+  };
+  CO.raf = requestAnimationFrame(step);
+}
+function coachHalt() { if (CO) { cancelAnimationFrame(CO.raf); const m = CO.m; CO = null; if (m) m.play(true); } }
+const PHN = { con: 'Lift', ecc: 'Lower', top: 'Hold', bot: 'Pause', setup: 'Get set', ann: 'Rep done', reset: 'Back to the top', switch: 'Switch sides' };
+function coachStart() {
+  const v = curV(); if (!v || !coachPlan(v.id)) return;
+  P.phase = 'coach'; P.coReps = P.val; renderPlayer();
+  const host = $('.player .stage3d');
+  coachRun(host, v.id, P.val, v.perSide, (a, t, tl, done) => {
+    if (done) { P.phase = 'ready'; P.val = P.coReps; renderPlayer(); Voice.say(['log_set']); return; }
+    P.coDone = a.sg.ph === 'ann' || a.sg.ph === 'reset' || (a.sg.rep && a.inPh >= a.sg.d - 0.05 && a.sg === tl.segs.filter(x => x.rep === a.sg.rep).slice(-1)[0]) ? a.sg.rep : Math.max(0, (a.sg.rep || 1) - 1);
+    const r = $('#corep'), ph = $('#coph'), bar = $('#cobar');
+    if (r) r.textContent = `${a.sg.rep || 0} / ${P.coReps}`;
+    if (ph) ph.textContent = `${PHN[a.sg.ph] || ''}${a.sg.d >= 2 && a.sg.ph !== 'setup' && a.sg.ph !== 'switch' ? ' · ' + Math.min(Math.floor(a.inPh) + 1, Math.round(a.sg.d)) : ''}`;
+    if (bar) bar.style.width = Math.round(100 * t / tl.total) + '%';
+  });
+}
+function coachStop(log) {
+  const done = P && P.coDone || 0; coachHalt(); Voice.stop();
+  if (!P) return; P.phase = 'ready'; if (log) P.val = done; renderPlayer();
+}
+function coachDemo(el) {
+  const host = el.closest('.wrapc, .sheet, main, body').querySelector('.stage3d'); if (!host) return;
+  const vid = el.dataset.v;
+  if (CO && CO.vid === vid) { coachHalt(); Voice.stop(); el.textContent = '▶ Coach demo (2 reps)'; return; }
+  el.textContent = '■ Stop demo';
+  coachRun(host, vid, 2, false, (a, t, tl, done) => { if (done) el.textContent = '▶ Coach demo (2 reps)'; });
+}
+// ---- music: open Spotify; the coach's voice mixes over it
+function openMusic() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { }
+  const t = Date.now(); location.href = 'spotify:';
+  setTimeout(() => { if (Date.now() - t < 2200 && document.visibilityState === 'visible') window.open('https://open.spotify.com/', '_blank'); }, 1500);
+}
+
 function mount3d(root) {
   const host = root && root.querySelector('.stage3d'); if (!host || host._m) return;
   const box = document.createElement('div'); box.className = 's3canvas'; host.prepend(box);
   const m = G3 = host._m = Art3D.mount(box, host.dataset.v3);
   const sc = host.querySelector('[data-scrub]'), pb = host.querySelector('[data-act=p3d]');
   let drag = false;
-  m.onTick = (ph) => { if (!drag) sc.value = Math.round((ph < .5 ? ph * 2 : 2 - ph * 2) * 1000); };
+  m.onTick = (ph, playing) => { if (!drag) sc.value = Math.round((ph < .5 ? ph * 2 : 2 - ph * 2) * 1000); if (!CO && playing) lightStep(host.parentElement, host.dataset.v3, freePhase(host.dataset.v3, ph)); };
   const seek = () => { m.play(false); setPB(pb, false); m.seek(sc.value / 2000); };
   sc.addEventListener('input', () => { drag = true; seek(); });
   sc.addEventListener('change', () => { drag = false; });
@@ -663,6 +827,7 @@ function announceSet() {
 }
 function startHold() { P.phase = 'count'; P.end = Date.now() + 3000; P.flags = {}; Voice.stop(); renderPlayer(); }
 function logSet(value) {
+  coachHalt();
   const p = cur(), v = curV();
   const st = v.type === 'time' ? { s: Math.round(value) } : { r: Math.round(value) };
   if (v.load) { st.w = P.w || 0; S.weights[v.id] = P.w || 0; }
@@ -716,7 +881,7 @@ function renderPlayer() {
   const el = $('.player'); if (!el || !P) return;
   const p = cur(), v = curV(), info = exIndexInfo();
   const prog = (P.i + (isWork(p) ? P.set / p.sets : 0)) / P.plan.length * 100;
-  const head = `<div class="row between"><button class="btn sm ${P.pauseAt ? 'pri' : ''}" data-act="${P.pauseAt ? 'presume' : 'ppause'}">${P.pauseAt ? '▶ Resume' : '❚❚ Pause'}</button><span class="small muted">${p.kind === 'warm' ? 'Warm-up' : (isTest() ? 'Test ' : 'Exercise ') + info.n + ' of ' + info.total} · ${mmss(((P.pauseAt || Date.now()) - P.started) / 1000)}</span><button class="btn sm ghost" data-act="pmenu" aria-label="Workout options">•••</button></div><div class="pbar"><i style="width:${prog.toFixed(1)}%"></i></div>`;
+  const head = `<div class="row between"><button class="btn sm ${P.pauseAt ? 'pri' : ''}" data-act="${P.pauseAt ? 'presume' : 'ppause'}">${P.pauseAt ? '▶ Resume' : '❚❚ Pause'}</button><span class="small muted">${p.kind === 'warm' ? 'Warm-up' : (isTest() ? 'Test ' : 'Exercise ') + info.n + ' of ' + info.total} · ${mmss(((P.pauseAt || Date.now()) - P.started) / 1000)}</span><span class="row" style="gap:6px">${S.settings.music ? '<button class="btn sm ghost" data-act="music" aria-label="Open Spotify">♫</button>' : ''}<button class="btn sm ghost" data-act="pmenu" aria-label="Workout options">•••</button></span></div><div class="pbar"><i style="width:${prog.toFixed(1)}%"></i></div>`;
   const ring = (label, sub) => `<div class="ring"><svg viewBox="0 0 260 260"><circle cx="130" cy="130" r="120" fill="none" stroke="var(--card2)" stroke-width="14"/><circle id="pring" cx="130" cy="130" r="120" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="754" stroke-dashoffset="0"/></svg><div class="t"><div><b id="ptime">${label}</b><span class="muted small">${sub}</span></div></div></div>`;
   let body = '';
   if (P.pauseAt) {
@@ -737,7 +902,7 @@ function renderPlayer() {
   } else if (v) {
     const sets = Array.from({ length: p.sets }, (_, k) => { const d = p.log[k]; return `<span class="${d ? 'dn' : k === P.set ? 'cur' : ''}">${d ? setText(v, d).replace('/side', '') : 'Set ' + (k + 1)}</span>`; }).join('');
     const last = lastSets(v.id);
-    const top = `${stage3d(v.id, true)}${muscleLine(v.id)}
+    const top = `${stage3d(v.id, true)}${muscleLine(v.id)}${stepsBox(v)}
       <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || 'My exercise')}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><button class="btn sm ghost" data-act="phow">How to</button></div>
       ${isTest() ? `<div class="card" style="margin:0;padding:12px;border-color:var(--accent)"><b>${v.type === 'time' ? 'Hang until your grip fails' : 'Max reps — to failure'}${v.perSide ? ' — each side' : ''}</b><p class="small muted">${v.id === 'dead-hang' ? 'No pull-ups yet is fine — this tells us where to start.' : v.id === 'sl-rdl' ? 'Bodyweight only — no weight. Count reps on your weaker leg.' : 'Go to true failure — keep going until you can’t complete one more rep with good form. Log 0 if you can’t do one.'}</p></div>` : `<div class="sets">${sets}</div>
       <p class="muted small">Target: <b style="color:var(--ink)">${v.type === 'time' ? v.min + '–' + v.max + ' s' : v.min + '–' + v.max + ' reps'}${v.perSide ? ' each side' : ''}</b>${last ? ' · last time ' + last.map(st => setText(v, st).replace('/side', '')).join(', ') : ''}</p>`}`;
@@ -749,8 +914,12 @@ function renderPlayer() {
         body = top + wrow + `<div class="counter"><button class="btn" data-act="pval" data-d="-5" aria-label="5 seconds less">−</button><div class="val num" aria-live="polite">${P.val}s</div><button class="btn" data-act="pval" data-d="5" aria-label="5 seconds more">+</button></div>
         <div class="row"><button class="btn grow" data-act="plog">Log ${P.val}s</button><button class="btn pri grow" data-act="phold">Start timer</button></div>`;
       }
+    } else if (P.phase === 'coach') {
+      body = top + wrow + `<div class="coachp" aria-live="polite"><div class="num" id="corep">0 / ${P.coReps}</div><div id="coph">Get set</div><div class="cobar"><i id="cobar"></i></div></div>
+        <button class="btn pri big" data-act="cstop">Stop — log the reps done</button><p class="tiny muted" style="text-align:center">Pace: ${paceName()} · Pause stops the coach and the figure.</p>`;
     } else {
-      body = top + wrow + `<div class="counter"><button class="btn" data-act="pval" data-d="-1" aria-label="One rep less">−</button><div class="val num" aria-live="polite">${P.val}</div><button class="btn" data-act="pval" data-d="1" aria-label="One rep more">+</button></div>
+      const canCoach = S.settings.coach && S.settings.voice && !isTest() && coachPlan(v.id);
+      body = top + wrow + (canCoach ? `<div class="row"><button class="btn pri grow big" data-act="cstart">▶ Start with coach</button></div><div class="row between" style="margin:-2px 2px 6px"><button class="btn sm ghost" data-act="pace">Pace: ${paceName()}</button><span class="tiny muted">${v.perSide ? 'both sides, ' : ''}${P.val} reps</span></div>` : '') + `<div class="counter"><button class="btn" data-act="pval" data-d="-1" aria-label="One rep less">−</button><div class="val num" aria-live="polite">${P.val}</div><button class="btn" data-act="pval" data-d="1" aria-label="One rep more">+</button></div>
         <p class="tiny muted" style="text-align:center;margin-top:-6px">${v.perSide ? (isTest() ? 'your weaker side counts' : 'reps per side — do one leg/arm, then the other') : isTest() ? 'tap + for each rep, or enter it after' : 'reps done this set'}</p>
         <button class="btn pri big" data-act="plog">${isTest() ? 'Log my max: ' : 'Done — log '}${P.val} rep${P.val === 1 ? '' : 's'}</button>`;
     }
@@ -817,7 +986,13 @@ const A = {
   setlevel: el => { S.levels[el.dataset.slot] = el.dataset.v; save(); render(); toast('You now train ' + VAR[el.dataset.v].name); },
   playcue: el => { Voice.unlock(); const id = el.dataset.v; Voice.say(['next_' + id, 'cue_' + id], { interrupt: true }); },
   testvoice: () => { Voice.unlock(); Voice.say(['next_pushup', 'set_1', 'tgt_12'], { interrupt: true }); },
-  seg: el => { const k = el.dataset.k; let v = el.dataset.v; if (k !== 'unit') v = +v; S.settings[k] = v; save(); render(); },
+  seg: el => { const k = el.dataset.k; let v = el.dataset.v; if (k !== 'unit' && k !== 'tempo') v = +v; S.settings[k] = v; save(); render(); },
+  tc: el => { const k = el.dataset.k, t = S.settings.tempoC; t[k] = clamp((t[k] || 0) + +el.dataset.d, k === 'ecc' || k === 'con' ? 1 : 0, 8); S.settings.tempo = 'custom'; save(); render(); },
+  pace: () => { const o = ['beginner', 'advanced', 'pro', 'custom']; S.settings.tempo = o[(o.indexOf(S.settings.tempo) + 1) % o.length]; save(); P ? renderPlayer() : render(); },
+  music: () => openMusic(),
+  cstart: () => { Voice.unlock(); coachStart(); },
+  cstop: () => coachStop(true),
+  cdemo: el => { Voice.unlock(); coachDemo(el); },
   export: () => {
     const json = JSON.stringify(S);
     const s = sheet(`<h2>Backup</h2><p class="small muted">Copy this text and keep it somewhere safe (Notes, email to yourself). Import it later on any device.</p><textarea id="exp" readonly style="min-height:160px;font-size:12px">${esc(json)}</textarea><div class="row" style="margin-top:10px"><button class="btn grow" id="dl">Download file</button><button class="btn pri grow" id="cp">Copy</button></div>`);
@@ -831,7 +1006,7 @@ const A = {
   },
   reset: () => ask('Reset everything?', 'All workouts, routines and settings go back to the start. Export a backup first if you might want them.', 'Reset', () => { const keep = S.sessions.map(x => monthKey(x.start)); S = defaults(); rebuildCatalog(); save({ months: keep }); render(); toast('Reset done'); }),
   // player
-  pclose: () => { if (!P.pauseAt) P.pauseAt = Date.now(); savePlayer(); closePlayer(); P = null; render(); toast('Saved — resume from Today'); },
+  pclose: () => { coachHalt(); if (!P.pauseAt) P.pauseAt = Date.now(); savePlayer(); closePlayer(); P = null; render(); toast('Saved — resume from Today'); },
   ppause: () => { P.pauseAt = Date.now(); Voice.stop(); Voice.say(['paused']); savePlayer(); renderPlayer(); },
   presume: () => { Voice.unlock(); const d = Date.now() - P.pauseAt; if (P.end) P.end += d; if (P.hs) P.hs += d; P.started += d; P.pauseAt = null; Voice.say(['resumed']); savePlayer(); renderPlayer(); },
   starttest: () => { const go2 = () => { P = null; savePlayer(); startTest(); }; if (getSavedPlayer()) ask('Replace workout in progress?', 'Your unfinished workout will be discarded.', 'Start test', go2); else go2(); },
@@ -862,7 +1037,7 @@ const A = {
   v3d: el => { const m = ctl3(el); if (!m) return; m.view(el.dataset.v); el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   p3d: el => { const m = ctl3(el); if (!m) return; const next = !m.isPlaying(); m.play(next); setPB(el, next); },
   s3d: el => { const m = ctl3(el); if (!m) return; const seq = { '1×': ['½×', .5], '½×': ['¼×', .25], '¼×': ['1×', 1] }[el.textContent]; el.textContent = seq[0]; m.speed(seq[1]); },
-  phow: () => { const v = curV(); const sh = sheet(`<div class="row between"><h2>${esc(v.name)}</h2><button class="btn sm ghost" data-act="closesheet">Close</button></div>${stage3d(v.id)}${muscleLine(v.id)}<ol class="stack" style="padding-left:20px">${(v.steps || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>No steps added.</li>'}</ol>`); mount3d(sh); },
+  phow: () => { const v = curV(); const sh = sheet(`<div class="row between"><h2>${esc(v.name)}</h2><button class="btn sm ghost" data-act="closesheet">Close</button></div>${stage3d(v.id)}${muscleLine(v.id)}${stepsBox(v)}`); mount3d(sh); },
   pval: el => { const v = curV(); P.val = clamp(P.val + +el.dataset.d, 0, v.type === 'time' ? 600 : 200); renderPlayer(); },
   pw: el => { P.w = Math.max(0, Math.round((P.w + +el.dataset.d * S.settings.inc) * 10) / 10); const w = $('#pwv'); if (w) w.textContent = fmtNum(P.w); },
   plog: () => logSet(P.val),

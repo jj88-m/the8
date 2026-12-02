@@ -17,7 +17,8 @@ OFF = np.array([hipc[0], 0, hipc[2]])  # centre the hips on x/z
 JR = {k: v - OFF for k, v in JR.items()}
 shc = (JR['shoulderR'] + JR['shoulderL']) / 2; hipc = (JR['hipR'] + JR['hipL']) / 2
 
-BONES = ['torso', 'head', 'uaN', 'uaF', 'faN', 'faF', 'haN', 'haF', 'thN', 'thF', 'shN', 'shF', 'ftN', 'ftF']
+BONES = ['torso', 'head', 'uaN', 'uaF', 'faN', 'faF', 'haN', 'haF', 'thN', 'thF', 'shN', 'shF', 'ftN', 'ftF', 'fgN', 'fgF', 'fpN', 'fpF']
+KNUCKLE, MIDJ = 0.15, 0.205  # finger joints, distance from the wrist along the hand (rig units)
 BI = {b: i for i, b in enumerate(BONES)}
 FRONT = np.array([1., 0, 0])
 def frame(o, ydir, xref=FRONT):
@@ -28,6 +29,8 @@ for s, n in (('R', 'N'), ('L', 'F')):
     REST['ua' + n] = frame(JR['shoulder' + s], JR['elbow' + s] - JR['shoulder' + s])
     REST['fa' + n] = frame(JR['elbow' + s], grip[s] - JR['elbow' + s])
     REST['ha' + n] = frame(JR['wrist' + s], JR['finger' + s] - JR['wrist' + s])
+    _d = (JR['finger' + s] - JR['wrist' + s]) / np.linalg.norm(JR['finger' + s] - JR['wrist' + s])
+    REST['fg' + n] = frame(JR['wrist' + s] + _d * KNUCKLE, _d); REST['fp' + n] = frame(JR['wrist' + s] + _d * MIDJ, _d)  # fingers: knuckles and middle joints
     REST['th' + n] = frame(JR['hip' + s], JR['knee' + s] - JR['hip' + s])
     REST['sh' + n] = frame(JR['knee' + s], JR['ankle' + s] - JR['knee' + s])
     toe = JR['toe' + s] - JR['ankle' + s]; toe[1] = 0
@@ -190,6 +193,7 @@ def weights_for(V, side, allow_head=False):
 PARENT = {'torso': None, 'head': 'torso'}
 for n_ in 'NF':
     PARENT.update({'ua' + n_: 'torso', 'fa' + n_: 'ua' + n_, 'ha' + n_: 'fa' + n_, 'th' + n_: 'torso', 'sh' + n_: 'th' + n_, 'ft' + n_: 'sh' + n_})
+for n_ in 'NF': PARENT.update({'fg' + n_: 'ha' + n_, 'fp' + n_: 'fg' + n_})
 DEPTH = {b: 0 for b in BONES}
 for b in BONES:
     x = b
@@ -318,6 +322,15 @@ for sp in skins:
         s = 'R' if sp['seg'] == 'haN' else 'L'; w = JR['wrist' + s]; dd = (JR['finger' + s] - w); dd /= np.linalg.norm(dd)
         t = (sp['m'].vertices - w) @ dd; a = np.clip(t / 0.04, 0, 1)
         ski[:, 1] = BI['fa' + sp['seg'][2]]; skw[:, 0] = a; skw[:, 1] = 1 - a
+        # fingers (not the thumb) bend at the knuckles and at the middle joints, so they can wrap around a bar
+        r_ = REST[sp['seg']]; x_ = np.array(r_['x']); y_ = np.array(r_['y']); z_ = np.cross(x_, y_)
+        zl = (sp['m'].vertices - w) @ z_; fing = (zl > -0.066) if sp['seg'] == 'haN' else (zl < 0.066)
+        n_ = sp['seg'][2]; ss = lambda a0, a1, v: (lambda q: q * q * (3 - 2 * q))(np.clip((v - a0) / (a1 - a0), 0, 1))
+        b1 = ss(KNUCKLE - 0.015, KNUCKLE + 0.015, t); b2 = ss(MIDJ - 0.01, MIDJ + 0.01, t)
+        m1 = fing & (t >= KNUCKLE - 0.015) & (t < (KNUCKLE + MIDJ) / 2 + 0.005)
+        ski[m1, 0] = BI['ha' + n_]; ski[m1, 1] = BI['fg' + n_]; skw[m1, 0] = 1 - b1[m1]; skw[m1, 1] = b1[m1]
+        m2 = fing & (t >= (KNUCKLE + MIDJ) / 2 + 0.005)
+        ski[m2, 0] = BI['fg' + n_]; ski[m2, 1] = BI['fp' + n_]; skw[m2, 0] = 1 - b2[m2]; skw[m2, 1] = b2[m2]
     if sp['seg'].startswith('ft'):  # blend the ankle with the shin
         s_ = 'R' if sp['seg'] == 'ftN' else 'L'; a_ = JR['ankle' + s_][1]
         b = np.clip((sp['m'].vertices[:, 1] - (a_ + 0.01)) / 0.08, 0, 1); b = b * b * (3 - 2 * b)
