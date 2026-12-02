@@ -20,12 +20,14 @@
   function ik3(A, T, l1, l2, pole, zbias = 0) {
     const d = new THREE.Vector3().subVectors(T, A); let L = d.length();
     const dh = d.clone().normalize();
-    if (L >= (l1 + l2) * 0.93) { const J = A.clone().addScaledVector(dh, l1); return [J, A.clone().addScaledVector(dh, l1 + l2)]; }
-    L = Math.max(L, Math.abs(l1 - l2) + 1e-3);
-    const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    // lock-out eases in over the last few percent of reach instead of snapping straight (keeps the motion fluid)
+    const r = L / (l1 + l2), lock = Math.min(1, Math.max(0, (r - 0.9) / 0.09)), ease = lock * lock * (3 - 2 * lock);
+    const end = r >= 1 ? A.clone().addScaledVector(dh, l1 + l2) : T.clone();
+    L = Math.min(Math.max(L, Math.abs(l1 - l2) + 1e-3), (l1 + l2) * 0.9999);
+    const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)) * (1 - ease);
     let p = pole.clone().addScaledVector(dh, -pole.dot(dh)); if (p.lengthSq() < 1e-6) p.set(0, 0, 1); p.normalize();
     if (zbias) { p.z += zbias; p.addScaledVector(dh, -p.dot(dh)).normalize(); }
-    return [A.clone().addScaledVector(dh, a).addScaledVector(p, h), T.clone()];
+    return [A.clone().addScaledVector(dh, a + (l1 - a) * ease).addScaledVector(p, h), end];
   }
   // muscles worked: P = main (red), S = helpers (orange)
   const FRONTM = new Set(['pecs', 'abs', 'fdelts', 'biceps', 'quads']);
@@ -64,18 +66,19 @@
       const g = new Uint8Array(buf, o, n); o += n;
       const fb = new Int8Array(buf, o, n * 3); o += n * 3;
       const te = new Uint8Array(buf, o, n); o += n;
-      const idx = new Uint32Array(buf.slice(o, o + ni * 4));
+      const idx = new Uint32Array(buf.slice(o, o + ni * 4)); o += ni * 4;
+      const hasM = buf.byteLength >= o + n * 3, mid = hasM ? new Uint16Array(buf.slice(o, o + n * 2)) : null, prf = hasM ? new Uint8Array(buf, o + n * 2, n) : null;
       const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fib = new Float32Array(n * 3);
-      const ski = new Uint16Array(n * 4), skw = new Float32Array(n * 4), grp = new Float32Array(n), ten = new Float32Array(n);
+      const ski = new Uint16Array(n * 4), skw = new Float32Array(n * 4), grp = new Float32Array(n), ten = new Float32Array(n), mia = new Float32Array(n), pra = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         for (let c = 0; c < 3; c++) { pos[i * 3 + c] = meta.lo[c] + q[i * 3 + c] / 65535 * (meta.hi[c] - meta.lo[c]); nor[i * 3 + c] = nr[i * 3 + c] / 127; fib[i * 3 + c] = fb[i * 3 + c] / 127; }
         ski[i * 4] = si[i * 2]; ski[i * 4 + 1] = si[i * 2 + 1]; const w = sw[i] / 255; skw[i * 4] = w; skw[i * 4 + 1] = 1 - w;
-        grp[i] = g[i]; ten[i] = te[i] / 255;
+        grp[i] = g[i]; ten[i] = te[i] / 255; mia[i] = mid ? mid[i] : 65535; pra[i] = prf ? prf[i] / 255 : 0;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ski, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(skw, 4));
-      geo.setAttribute('grp', new THREE.BufferAttribute(grp, 1)); geo.setAttribute('fib', new THREE.BufferAttribute(fib, 3)); geo.setAttribute('ten', new THREE.BufferAttribute(ten, 1));
+      geo.setAttribute('grp', new THREE.BufferAttribute(grp, 1)); geo.setAttribute('fib', new THREE.BufferAttribute(fib, 3)); geo.setAttribute('ten', new THREE.BufferAttribute(ten, 1)); geo.setAttribute('mid', new THREE.BufferAttribute(mia, 1)); geo.setAttribute('prf', new THREE.BufferAttribute(pra, 1));
       // drop forearm/shin tendons that run inside the hand and foot skin: they poke through when the wrist or ankle bends
       const HB = [meta.bones.indexOf('haN'), meta.bones.indexOf('haF')], FB = [meta.bones.indexOf('ftN'), meta.bones.indexOf('ftF')];
       const GF = meta.groups.indexOf('forearms'), GS = meta.groups.indexOf('shin'), GC = meta.groups.indexOf('calves');
@@ -89,7 +92,7 @@
         const A = P3(a), B = P3(b), C = P3(c), u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], w = [C[0] - B[0], C[1] - B[1], C[2] - B[2]];
         const L = Math.sqrt(Math.max(u[0] ** 2 + u[1] ** 2 + u[2] ** 2, v[0] ** 2 + v[1] ** 2 + v[2] ** 2, w[0] ** 2 + w[1] ** 2 + w[2] ** 2));
         const cx = u[1] * v[2] - u[2] * v[1], cy = u[2] * v[0] - u[0] * v[2], cz = u[0] * v[1] - u[1] * v[0], area = Math.sqrt(cx * cx + cy * cy + cz * cz) / 2;
-        return L > 0.09 || (L > 0.035 && area / (L * L) < 0.08);
+        return L > 0.035 && area / (L * L) < 0.04;
       };
       const keep = []; for (let t = 0; t < ni; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (!(hide(a) || hide(b) || hide(c) || sliver(a, b, c))) keep.push(a, b, c); }
       geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1)); geo.computeBoundingSphere();
@@ -104,13 +107,21 @@
     const lin = h => new THREE.Color(h).convertSRGBToLinear();
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 });
     const uState = { value: new Array(32).fill(0) };
-    m.userData.uState = uState;
+    const NB = Math.max(1, Math.ceil(((meta.muscles || []).length) / 4)), uBulge = { value: Array.from({ length: NB }, () => new THREE.Vector4()) };
+    m.userData.uState = uState; m.userData.uBulge = uBulge;
     m.onBeforeCompile = sh => {
-      sh.uniforms.uState = uState;
+      sh.uniforms.uState = uState; sh.uniforms.uBulge = uBulge;
       const c = (h) => { const k = lin(h); return `vec3(${k.r.toFixed(4)},${k.g.toFixed(4)},${k.b.toFixed(4)})`; };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-        attribute float grp; attribute vec3 fib; attribute float ten; uniform float uState[32];
+        attribute float grp; attribute vec3 fib; attribute float ten; attribute float mid; attribute float prf; uniform float uState[32]; uniform vec4 uBulge[${NB}];
         varying float vAct; varying float vKind; varying vec3 vFib; varying vec3 vRest; varying float vTen;`)
+        .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        if (mid < 60000.0) { // a muscle crossing a joint swells as it shortens and slims as it lengthens
+          int mi = int(mid + 0.5); int q4 = mi / 4; vec4 bq = uBulge[0];
+          for (int k = 0; k < ${NB}; k++) { if (k == q4) bq = uBulge[k]; }
+          int r4 = mi - q4 * 4; float amp = r4 == 0 ? bq.x : r4 == 1 ? bq.y : r4 == 2 ? bq.z : bq.w;
+          transformed += normalize(objectNormal) * amp * prf;
+        }`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         int gi = int(grp + 0.5); vAct = uState[gi]; vKind = gi == 1 ? 1.0 : (gi == 2 ? 2.0 : 0.0);
         vFib = fib; vRest = position; vTen = ten;`);
@@ -141,7 +152,7 @@
   function mount(host, vid, opts = {}) {
     const state = { vid, playing: true, speed: 1, t0: performance.now(), phase: 0, last: performance.now(), dead: false };
     const api = {
-      set(v) { state.vid = v; buildProps(); if (body.pelvis) paint(); paintModel(); },
+      set(v) { state.vid = v; state.fa = null; state.fm = null; state.ha = null; buildProps(); if (body.pelvis) paint(); paintModel(); if (MD) { poseModel(1); poseModel(0); } },
       play(p) { state.playing = p; },
       speed(s) { state.speed = s; },
       view(name) { api._view = name; setView(name); },
@@ -237,6 +248,19 @@
       MD = { mesh, bones, meta: M.meta, restM: M.restM, restInv: M.restInv, mat, rig: M.meta.rig, BI: Object.fromEntries(M.meta.bones.map((b, i) => [b, i])) };
       paintModel(); buildProps();
     }
+    // each muscle that crosses a joint: compare the distance between its two attachments with its resting length
+    function updateBulge() {
+      const ms = MD.meta.muscles; if (!ms) return;
+      const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4(), _pa = new THREE.Vector3(), _pb = new THREE.Vector3();
+      const u = MD.mat.userData.uBulge.value, names = MD.meta.bones;
+      ms.forEach((m, i) => {
+        _ma.multiplyMatrices(MD.bones[m.a].matrixWorld, MD.restInv[names[m.a]]); _mb.multiplyMatrices(MD.bones[m.b].matrixWorld, MD.restInv[names[m.b]]);
+        _pa.fromArray(m.pa).applyMatrix4(_ma); _pb.fromArray(m.pb).applyMatrix4(_mb);
+        const r = Math.sqrt(m.L0 / Math.max(0.05, _pa.distanceTo(_pb))) - 1; // keep volume: shorter -> thicker
+        const amp = m.thick * Math.max(-0.35, Math.min(0.6, r * 1.3));
+        u[i >> 2].setComponent(i & 3, amp);
+      });
+    }
     function paintModel() {
       if (!MD) return;
       const m = musclesFor(state.vid), arr = MD.mat.userData.uState.value;
@@ -248,7 +272,7 @@
       if (h[1] >= 146.5) return K(W(h[0], 0.035), 'flat');
       if (pr.bar && Math.abs(h[1] - pr.bar[2]) < 4) return K(W(h[0], (FLOOR - pr.bar[2]) * S + (state.barDY || 0)), 'bar');
       // gripping a rail or parallette: the wrist sits just above and inside the bar, which lies in the palm
-      if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) return K(W(h[0], (FLOOR - pr.rail[2]) * S + (h[1] < shY - 2 ? -0.06 : 0.045)), 'grip'); // pulling: wrist below the rail
+      if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) { const u = Math.min(1, Math.max(0, (shY - h[1] + 2) / 10)), pull = u * u * (3 - 2 * u); return K(W(h[0], (FLOOR - pr.rail[2]) * S + 0.045 - 0.105 * pull), 'grip'); } // pulling: wrist eases below the rail
       if (pr.par && Math.abs(h[1] - pr.par[1]) < 4) return K(W(h[0], (FLOOR - pr.par[1]) * S + 0.045), 'grip');
       if (pr.chair && Math.abs(h[1] - pr.chair[2]) < 4 && h[0] >= pr.chair[0] - 4 && h[0] <= pr.chair[1] + 4) return K(W(h[0], (FLOOR - pr.chair[2]) * S + 0.03), 'flat');
       return null;
@@ -279,7 +303,18 @@
         for (const [s, sg0, ha, ft] of sides) {
           const sg = sg0 * zw;
           const S0 = T(Mt, R.joints[s === 'N' ? 'shoulderR' : 'shoulderL']), H0 = T(Mt, R.joints[s === 'N' ? 'hipR' : 'hipL']);
-          const aH = anchorHand(ha, pr, sg * grip, j.sh[1]), aF = anchorFoot(ft, pr, sg * fzs, R.ankleH);
+          let aH = anchorHand(ha, pr, sg * grip, j.sh[1]);
+          if (!aH) { // same for a hand that holds a bar or rests on a support at either end of the move
+            if (!state.ha) state.ha = {};
+            if (!(s in state.ha)) { state.ha[s] = null; for (const kk of [0, 1]) { const jj = Art.pose(state.vid, kk).j, h2 = s === 'N' ? jj.hand : jj.hand2; const a2 = anchorHand(h2, pr, 0, jj.sh[1]); if (a2) state.ha[s] = a2; } }
+            const c = state.ha[s]; if (c) { aH = new THREE.Vector3((ha[0] - 100) * S, c.y, sg * grip); aH.kind = c.kind; }
+          }
+          let aF = anchorFoot(ft, pr, sg * fzs, R.ankleH);
+          if (!aF) { // a foot that is planted at either end of the move stays planted the whole way (no popping on and off the floor)
+            if (!state.fa) state.fa = {};
+            if (!(s in state.fa)) { state.fa[s] = null; for (const kk of [0, 1]) { const jj = Art.pose(state.vid, kk).j, f2 = s === 'N' ? jj.foot : jj.foot2; const a2 = anchorFoot(f2, pr, 0, R.ankleH); if (a2) state.fa[s] = a2; } }
+            const c = state.fa[s]; if (c) { aF = new THREE.Vector3((ft[0] - 100) * S, c.y, sg * fzs); aF.base = c.base; aF.chair = c.chair; }
+          }
           const fH = S0.clone().add(new THREE.Vector3().subVectors(V(ha, 0), V(j.sh, 0)).multiplyScalar(armS)); fH.z = sg * grip;
           const fF = H0.clone().add(new THREE.Vector3().subVectors(V(ft, 0), V(j.hip, 0)).multiplyScalar(legS)); fF.z = sg * fzs;
           out[s] = { sg, mesh: sg0, S0, H0, aH, aF, tH: aH || fH, tF: aF || fF, freeH: fH };
@@ -300,11 +335,13 @@
           const o = L[s], sg = o.sg;
           let pole = new THREE.Vector3(j.ep[0], -j.ep[1], 0);
           if (LAT) pole = tdir.clone().negate().add(new THREE.Vector3(0, 0, sg * 1.3));
+          if (PUSH) pole = tdir.clone().negate().addScaledVector(fwd, -0.4).add(new THREE.Vector3(0, 0, sg * 0.5)); // push-ups and pikes: elbows back toward the hips/knees and a little out
           [o.E, o.Hd] = ik3(o.S0, o.tH, R.ua, R.fa, pole, PIKE.has(state.vid) ? sg * 0.35 : PUSH ? (o.aH && o.aH.kind === 'grip' ? sg * 0.3 : sg * 0.75) : 0); o.epole = pole.clone().normalize();
           // the knee points the way the front of the thigh faces: forward when the leg is under the body, down when it reaches back (rear leg on a chair), up when it is lifted
           const legD = new THREE.Vector3().subVectors(o.tF, o.H0).normalize(), hipAx = new THREE.Vector3().crossVectors(tdir.clone().negate(), fwd).normalize();
           o.kpole = new THREE.Vector3().crossVectors(hipAx, legD).normalize();
           [o.K, o.A] = ik3(o.H0, o.tF, R.th, R.sh, o.kpole, SQ ? sg * 0.35 : 0);
+          if (o.aF && !o.fmode && state.fm && state.fm[s]) { o.fmode = state.fm[s]; if (o.fmode === 'ball') { o.aF.y = o.aF.base + 0.16; [o.K, o.A] = ik3(o.H0, o.tF, R.th, R.sh, o.kpole, SQ ? sg * 0.35 : 0); } }
           if (o.aF && !o.fmode) {
             // how the foot meets its support: flat sole, heel (face-up), ball of the foot with toes tucked, or top of the foot (rear foot on a chair)
             const sn = new THREE.Vector3().subVectors(o.A, o.K).normalize();
@@ -416,7 +453,10 @@
         if (o.fmode === 'flat') {
           // standing: sole flat, toes forward, heel behind
           let tx = new THREE.Vector3(shinFront.x, 0, 0); if (tx.lengthSq() < 0.04) tx.set(Math.sign(fwd.x) || 1, 0, 0); tx.normalize(); // toes where the shin faces
-          Mft = basisM(tx, new THREE.Vector3(0, -1, 0), o.A);
+          if (tx.dot(sn) > 0.5) { // leg reaching forward: rock back onto the heel rather than over-pointing the ankle
+            tx = sn.clone().multiplyScalar(0.5).addScaledVector(perp(tx, sn, fwd), 0.866).normalize();
+            Mft = basisM(tx, perp(new THREE.Vector3(0, -1, 0), tx, fwd), o.A);
+          } else Mft = basisM(tx, new THREE.Vector3(0, -1, 0), o.A);
         } else if (o.fmode === 'top') {
           // rear foot laces-down on the chair: ankle pointed, toes behind, sole up
           let tx = new THREE.Vector3(Math.sign(o.A.x - o.K.x) || -1, -0.15, 0).normalize();
@@ -428,6 +468,8 @@
         J[s] = { hand: o.Hd };
         Object.assign(out, { [(s === 'N' ? 'n' : 'f') + 'toe']: o.toe, [(s === 'N' ? 'n' : 'f') + 'hn']: o.hn, [(s === 'N' ? 'n' : 'f') + 'hf']: o.hf, [(s === 'N' ? 'n' : 'f') + 'sh']: o.S0, [(s === 'N' ? 'n' : 'f') + 'hp']: o.H0, [(s === 'N' ? 'n' : 'f') + 'el']: o.E, [(s === 'N' ? 'n' : 'f') + 'ha']: o.Hd, [(s === 'N' ? 'n' : 'f') + 'kn']: o.K, [(s === 'N' ? 'n' : 'f') + 'ft']: o.A });
       }
+      updateBulge();
+      if (!state.fm && k === 1) state.fm = { N: L.N.fmode, F: L.F.fmode }; // keep each foot's contact the same through the rep
       api._joints = out; api._pron = [L.N.pron, L.F.pron]; api._fmode = [L.N.fmode || '', L.F.fmode || ''];  api._dbg = [L.N.dbg, L.F.dbg];
       if (propsGroup && propsGroup.userData.wt) {
         const W = propsGroup.userData.wt;

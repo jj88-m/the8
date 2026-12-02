@@ -85,7 +85,7 @@ for s, n in (('R', 'N'), ('L', 'F')):
 foot_masks = {}
 for s, n in (('R', 'N'), ('L', 'F')):
     a = JR['ankle' + s]
-    foot_masks[n] = (C[:, 1] < a[1] + 0.03) & (np.abs(C[:, 2] - a[2]) < 0.12)
+    foot_masks[n] = (C[:, 1] < a[1] + 0.13) & (np.abs(C[:, 2] - a[2]) < 0.12)  # include the ankle so the skin's edge sits inside the shin
 # plain head: convex outline of the skin above the chin (no facial features), refined and smoothed
 hv = sk.vertices[(sk.vertices[:, 1] > JR['neck'][1] + 0.08) & (np.abs(sk.vertices[:, 2]) < 0.2)]
 cen = np.array([hv[:, 0].mean() - 0.01, JR['neck'][1] + 0.27, 0.0])
@@ -107,7 +107,7 @@ for n in 'NF':
     skins.append(dict(id='hand' + n, m=decimate(crop(hand_masks[n]), 3500), name='hand', group='skin', kind='skin', seg='ha' + n))
     skins.append(dict(id='foot' + n, m=decimate(crop(foot_masks[n]), 2500), name='foot', group='skin', kind='skin', seg='ft' + n))
 for sp in skins:
-    if sp['id'] not in ('head', 'neck'): trimesh.smoothing.filter_taubin(sp['m'], iterations=8)
+    if sp['id'] not in ('head', 'neck'): trimesh.smoothing.filter_taubin(sp['m'], iterations=8); trimesh.repair.fill_holes(sp['m']); trimesh.repair.fix_normals(sp['m'])
 
 # ---- decimate by surface area (muscles get more triangles than hidden bones)
 BUDGET_M, BUDGET_B = 95000, 30000
@@ -151,11 +151,97 @@ def weights_for(V, side, allow_head=False):
         tot = sum(ws); out_i[r, :len(items)] = [BI[b] for b, _ in items]; out_w[r, :len(items)] = [w / tot for w in ws]
     return out_i, out_w
 
+
+# ---- muscle skinning: each muscle is pinned to the bones at its two ends and stretches smoothly across the joint(s) between
+PARENT = {'torso': None, 'head': 'torso'}
+for n_ in 'NF':
+    PARENT.update({'ua' + n_: 'torso', 'fa' + n_: 'ua' + n_, 'ha' + n_: 'fa' + n_, 'th' + n_: 'torso', 'sh' + n_: 'th' + n_, 'ft' + n_: 'sh' + n_})
+DEPTH = {b: 0 for b in BONES}
+for b in BONES:
+    x = b
+    while PARENT[x]: DEPTH[b] += 1; x = PARENT[x]
+def joint_of(child):  # rest position of the joint between a bone and its parent
+    s_ = 'R' if child.endswith('N') else 'L'
+    k = {'ua': 'shoulder', 'fa': 'elbow', 'ha': 'wrist', 'th': 'hip', 'sh': 'knee', 'ft': 'ankle'}.get(child[:2])
+    return JR['neck'] if child == 'head' else JR[k + s_]
+def path(a, b):
+    up_a = [a]
+    while PARENT[up_a[-1]]: up_a.append(PARENT[up_a[-1]])
+    up_b = [b]
+    while PARENT[up_b[-1]]: up_b.append(PARENT[up_b[-1]])
+    common = next(x for x in up_a if x in up_b)
+    return up_a[:up_a.index(common) + 1] + list(reversed(up_b[:up_b.index(common)]))
+def end_shares(lbl):
+    if len(lbl) == 0: return {}
+    u, c = np.unique(lbl, return_counts=True); return {BONES[x]: sh for x, sh in zip(u, c / c.sum()) if sh >= 0.12}
+def end_pair(la, lb):
+    A_, B_ = end_shares(la), end_shares(lb); best = None
+    for a, sa in A_.items():
+        for b, sb in B_.items():
+            if a != b and (best is None or sa + sb > best[0]): best = (sa + sb, a, b)
+    if best: return best[1], best[2]
+    one = max({**A_, **B_}.items(), key=lambda x: x[1])[0] if (A_ or B_) else None
+    return one, one
+def sstep(a, b, x): x = np.clip((x - a) / max(b - a, 1e-6), 0, 1); return x * x * (3 - 2 * x)
+def muscle_weights(V, t, ski0, ax):
+    prim = ski0[:, 0]
+    A, B = end_pair(prim[t < 0.12], prim[t > 0.88])
+    if A is None or B is None or A == B:  # lies on one bone: move rigidly with it (no tearing inside the muscle)
+        one = A or B or BONES[np.bincount(prim).argmax()]; I = np.zeros((len(V), 2), np.uint8); I[:, 0] = BI[one]; return I, _rigid(ski0), None
+    ch = path(A, B)
+    if len(ch) > 3: return ski0, skw0_g[0], None
+    # joints crossed, as positions along the muscle (0 = end A, 1 = end B)
+    lo_, hi_ = (V @ ax).min(), (V @ ax).max()
+    tj = []
+    for x, y in zip(ch[:-1], ch[1:]):
+        child = y if PARENT[y] == x else x
+        tj.append(float(np.clip((joint_of(child) @ ax - lo_) / (hi_ - lo_ + 1e-9), 0.08, 0.92)))
+    if len(tj) == 2 and tj[0] > tj[1]: tj = [min(tj), max(tj)]
+    n = len(V)
+    if True:  # smooth field: weight by closeness to each bone of the chain (wide falloff), so neighbouring muscles move together
+        I, W = field_weights(V, ch, FACES_G[0])
+        pA = V[t < 0.08].mean(0); pB = V[t > 0.92].mean(0)
+        return I, W, dict(a=BI[A], b=BI[B], pa=pA.tolist(), pb=pB.tolist(), L0=float(np.linalg.norm(pB - pA)))
+    I = np.zeros((n, 2), np.uint8); W = np.zeros((n, 2), np.float32)
+    if len(tj) == 1:
+        a, b = max(0.04, tj[0] - 0.3), min(0.96, tj[0] + 0.3)
+        w = sstep(a, b, t); I[:, 0] = BI[ch[0]]; I[:, 1] = BI[ch[1]]; W[:, 0] = 1 - w; W[:, 1] = w
+    else:
+        m_ = (tj[0] + tj[1]) / 2
+        a1, b1 = max(0.04, tj[0] - 0.3), min(m_, tj[0] + 0.3); a2, b2 = max(m_, tj[1] - 0.3), min(0.96, tj[1] + 0.3)
+        w1 = sstep(a1, b1, t); w2 = sstep(a2, b2, t); first = t < m_
+        I[first, 0] = BI[ch[0]]; I[first, 1] = BI[ch[1]]; W[first, 0] = 1 - w1[first]; W[first, 1] = w1[first]
+        I[~first, 0] = BI[ch[1]]; I[~first, 1] = BI[ch[2]]; W[~first, 0] = 1 - w2[~first]; W[~first, 1] = w2[~first]
+    pA = V[t < 0.08].mean(0); pB = V[t > 0.92].mean(0)
+    return I, W, dict(a=BI[A], b=BI[B], pa=pA.tolist(), pb=pB.tolist(), L0=float(np.linalg.norm(pB - pA)))
+
+FACES_G = [None]
+BTREE = {}
+def field_weights(V, chain, faces, sigma=0.05):
+    for b in chain:
+        if b not in BTREE: BTREE[b] = cKDTree(pts[lab == BI[b]])
+    D = np.stack([BTREE[b].query(V)[0] for b in chain], 1)
+    E = np.exp(-(D - D.min(1, keepdims=True)) / sigma)
+    # smooth over the surface so the blend has no seams inside a muscle
+    nb = [[] for _ in range(len(V))]
+    for a_, b_, c_ in faces: nb[a_] += [b_, c_]; nb[b_] += [a_, c_]; nb[c_] += [a_, b_]
+    for _ in range(6): E = 0.5 * E + 0.5 * np.array([E[x].mean(0) if x else E[i] for i, x in enumerate(nb)])
+    order = np.argsort(-E, 1)[:, :2]; I = np.zeros((len(V), 2), np.uint8); W = np.zeros((len(V), 2), np.float32)
+    for k in range(2):
+        I[:, k] = [BI[chain[j]] for j in order[:, k]] if len(chain) > 1 or k == 0 else BI[chain[0]]
+        W[:, k] = np.take_along_axis(E, order[:, k:k + 1], 1)[:, 0] if (len(chain) > 1 or k == 0) else 0
+    W /= W.sum(1, keepdims=True); return I, W
+skw0_g = [None]
+def _rigid(ski0):
+    W = np.zeros((len(ski0), 2), np.float32); W[:, 0] = 1; return W
+
 # ---- per-vertex attributes and packing
-POS, NRM, SKI, SKW, GRP, FIB, TEN, IDX = [], [], [], [], [], [], [], []
+POS, NRM, SKI, SKW, GRP, FIB, TEN, IDX, MID, PRF = [], [], [], [], [], [], [], [], [], []
+MUSCLES = []; LOG = []
 base = 0
-def add(m, gi, ski, skw, fib, ten):
+def add(m, gi, ski, skw, fib, ten, mid=None, prf=None):
     global base
+    n_ = len(m.vertices); MID.append(mid if mid is not None else np.full(n_, 0xFFFF, np.uint16)); PRF.append(prf if prf is not None else np.zeros(n_))
     POS.append(m.vertices); NRM.append(m.vertex_normals); SKI.append(ski); SKW.append(skw)
     GRP.append(np.full(len(m.vertices), gi, np.uint8)); FIB.append(fib); TEN.append(ten); IDX.append(m.faces + base); base += len(m.vertices)
 print('weights...')
@@ -163,32 +249,45 @@ for p in parts:
     m = p['m']; V = m.vertices; n = len(V)
     if p['kind'] == 'bone':
         ski = np.zeros((n, 2), np.uint8); ski[:, 0] = BI[p['seg']]; skw = np.zeros((n, 2), np.float32); skw[:, 0] = 1
+        if 'patella' in p['name']: ski[:, 1] = BI['th' + p['seg'][2]]; skw[:, 0] = 0.5; skw[:, 1] = 0.5  # kneecap rides between thigh and shin
         fib = np.zeros((n, 3)); ten = np.zeros(n)
+        mid = np.full(n, 0xFFFF, np.uint16); prf = np.zeros(n)
     else:
         side = side_of(p['name']); ski, skw = weights_for(V, side, allow_head=p['group'] in ('neck', 'traps'))
-        c = V - V.mean(0); _, _, vt = np.linalg.svd(c, full_matrices=False); ax = vt[0]
+        c = V - V.mean(0); _, sv, vt = np.linalg.svd(c, full_matrices=False); ax = vt[0]
         t = c @ ax; t = (t - t.min()) / (np.ptp(t) + 1e-9)
         fib = np.tile(ax, (n, 1)); e = np.abs(2 * t - 1)
         ten = np.clip((e - 0.84) / 0.12, 0, 1)
         if p['group'] in ('abs', 'lats', 'traps', 'serratus', 'pecs'): ten *= 0.35  # broad flat muscles: little visible tendon
-    add(m, GI[p['group']] if p['kind'] == 'muscle' else GI['bone'], ski, skw, fib, ten)
+        skw0_g[0] = skw; FACES_G[0] = m.faces; ski, skw, info = muscle_weights(V, t, ski, ax); LOG.append((p['name'], p['group'], info and (BONES[info['a']], BONES[info['b']]), BONES[ski[0,0]]))
+        mid = np.full(n, 0xFFFF, np.uint16); prf = np.zeros(n)
+        if info:  # crosses a joint: record its two attachment points so the belly can bulge as it shortens
+            thick = float(np.std(c @ vt[2])) * 2.2
+            info.update(thick=min(thick, 0.06), g=p['group']); mid[:] = len(MUSCLES); MUSCLES.append(info)
+            prf = np.sin(np.pi * np.clip((t - 0.06) / 0.88, 0, 1)) ** 1.5
+    add(m, GI[p['group']] if p['kind'] == 'muscle' else GI['bone'], ski, skw, fib, ten, mid, prf)
 for sp in skins:
     n = len(sp['m'].vertices); ski = np.zeros((n, 2), np.uint8); ski[:, 0] = BI[sp['seg']]; skw = np.zeros((n, 2), np.float32); skw[:, 0] = 1
     if sp['seg'].startswith('ha'):  # blend wrist edge with forearm
         s = 'R' if sp['seg'] == 'haN' else 'L'; w = JR['wrist' + s]; dd = (JR['finger' + s] - w); dd /= np.linalg.norm(dd)
         t = (sp['m'].vertices - w) @ dd; a = np.clip(t / 0.04, 0, 1)
         ski[:, 1] = BI['fa' + sp['seg'][2]]; skw[:, 0] = a; skw[:, 1] = 1 - a
+    if sp['seg'].startswith('ft'):  # blend the ankle with the shin
+        s_ = 'R' if sp['seg'] == 'ftN' else 'L'; a_ = JR['ankle' + s_][1]
+        b = np.clip((sp['m'].vertices[:, 1] - (a_ + 0.01)) / 0.08, 0, 1); b = b * b * (3 - 2 * b)
+        ski[:, 1] = BI['sh' + sp['seg'][2]]; skw[:, 0] = 1 - b; skw[:, 1] = b
     add(sp['m'], GI['skin'], ski, skw, np.zeros((n, 3)), np.zeros(n))
 
 P = np.vstack(POS).astype(np.float32); Nn = np.vstack(NRM); SI = np.vstack(SKI); SW = np.vstack(SKW); G = np.concatenate(GRP)
-F = np.vstack(FIB); T = np.concatenate(TEN); I = np.vstack(IDX).astype(np.uint32)
+F = np.vstack(FIB); T = np.concatenate(TEN); I = np.vstack(IDX).astype(np.uint32); MI = np.concatenate(MID).astype(np.uint16); PR = np.concatenate(PRF)
 lo, hi = P.min(0), P.max(0); q = np.round((P - lo) / (hi - lo) * 65535).astype(np.uint16)
 blob = b''.join([q.tobytes(), np.clip(np.round(Nn * 127), -127, 127).astype(np.int8).tobytes(), SI.astype(np.uint8).tobytes(),
                  np.round(SW[:, 0] * 255).astype(np.uint8).tobytes(), G.tobytes(), np.clip(np.round(F * 127), -127, 127).astype(np.int8).tobytes(),
-                 np.round(T * 255).astype(np.uint8).tobytes(), I.tobytes()])
+                 np.round(T * 255).astype(np.uint8).tobytes(), I.tobytes(), MI.tobytes(), np.round(PR * 255).astype(np.uint8).tobytes()])
 import os; os.makedirs(OUT, exist_ok=True)
 open(OUT + 'anatomy.bin', 'wb').write(blob)
-meta = dict(v=len(P), i=int(I.size), lo=lo.tolist(), hi=hi.tolist(), bones=BONES, rest=REST, groups=GROUPS, rig=META_RIG,
+meta = dict(v=len(P), i=int(I.size), muscles=MUSCLES, lo=lo.tolist(), hi=hi.tolist(), bones=BONES, rest=REST, groups=GROUPS, rig=META_RIG,
             credit='BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International (modified: decimated, smoothed, rigged)')
 json.dump(meta, open(OUT + 'anatomy.json', 'w'))
 print('verts', len(P), 'tris', len(I), 'bytes', len(blob))
+json.dump(LOG, open('/tmp/mlog.json','w'))
