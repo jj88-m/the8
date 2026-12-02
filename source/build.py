@@ -18,7 +18,9 @@ for n in (192,512):
     f=ImageFont.truetype(font,int(n*.72)); d.text((n/2,n*.53),'8',font=f,fill='white',anchor='mm')
     im.save(f'{dist}/icon-{n}.png')
 files=['./','index.html','app.js','art.js','art3d.js','vendor/three.min.js','vendor/OrbitControls.js','model/anatomy.json','model/anatomy.bin','data.js','manifest.webmanifest','icon-192.png','icon-512.png']+[f'audio/{c}.mp3' for c in clips]+[f'figs/{f}' for f in sorted(os.listdir(f'{src}/figs'))]
-h=hashlib.sha1(''.join(open(f'{dist}/{f}','rb').read().hex()[:64] for f in ['app.js','art.js','art3d.js','data.js','index.html']).encode()).hexdigest()[:10]
+_h=hashlib.sha1()
+for f in files[1:]: _h.update(open(f'{dist}/{f}','rb').read())  # every cached file: a changed picture or model also refreshes phones
+h=_h.hexdigest()[:10]
 open(f'{dist}/sw.js','w').write(f"""const C='the8-{h}';const F={json.dumps(files)};
 self.addEventListener('install',e=>{{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))}});
 self.addEventListener('activate',e=>{{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))}});
