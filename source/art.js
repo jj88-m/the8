@@ -79,7 +79,7 @@
   const POSES = {
     'dead-hang': [HB, o(HB, { hip: [100, 108] })], 'scap-pull': [HB, o(HB, { hip: [100, 102] })],
     'neg-pullup': [HT, HB], 'pullup': [HB, HT], 'weighted-pullup': [HB, HT],
-    'assisted-pullup': [o(HB, { foot2: [74, 112], k2: 'fwd' }), o(HT, { hip: [100, 73], foot: [88, 123], foot2: [74, 112] })],
+    'assisted-pullup': [o(HB, { foot: [106, 137], foot2: [98, 137], k: 'fwd', k2: 'fwd' }), o(HT, { hip: [100, 72], foot: [106, 137], foot2: [98, 137] })],
     'bent-row': [{ hip: [104, 145], t: -10, hand: [121, 88], foot: [80, 150], sup: 1 }, { hip: [104, 122], t: -38, hand: [121, 88], foot: [80, 150], sup: 1 }],
     'inv-row': [rowB, rowT], 'fe-row': [ferB, ferT],
     'db-row': [{ hip: [82, 98], t: -12, hand: [124, 140], hand2: [152, 112], e2: 'back', foot: [72, 150], foot2: [62, 150] },
@@ -93,11 +93,11 @@
     'elevated-pike': [{ hip: [106, 62], t: 80, hand: [119, 150], foot: [60, 100], head: 6 }, { hip: [108, 74], t: 80, hand: [119, 150], foot: [60, 100], e: 'up', head: 6 }],
     'db-press': [o(STAND, { hand: [102, 26], ep: 'down' }), o(STAND, { hand: [101, -4] })],
     'wall-hs': [{ hip: [154, 57], t: 95, hand: [150, 150], foot: [164, -2], sup: 1 }, { hip: [154, 58], t: 95, hand: [150, 150], foot: [164, -2], sup: 1 }],
-    'box-squat': [STAND, o(sqB, { hip: [80, 114] })], 'squat': [STAND, sqB],
+    'box-squat': [STAND, o(sqB, { hip: [80, 111.5] })], 'squat': [STAND, sqB],
     'goblet-squat': [o(STAND, { hand: [112, 64], ep: 'down' }), o(sqB, { hand: [118, 94] })],
     'tempo-squat': [o(STAND, { hand: [112, 64], ep: 'down' }), o(sqB, { hand: [118, 94] })],
-    'supported-split': [{ hip: [96, 94], t: -90, hand: [126, 96], hand2: [98, 98], foot: [120, 150], foot2: [66, 148], k2: 'down' },
-                        { hip: [94, 122], t: -88, hand: [126, 96], hand2: [96, 126], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
+    'supported-split': [{ hip: [96, 94], t: -90, hand: [136, 96], hand2: [98, 98], foot: [120, 150], foot2: [66, 148], k2: 'down' },
+                        { hip: [94, 122], t: -88, hand: [136, 96], hand2: [96, 126], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
     'split-squat': [{ hip: [96, 94], t: -90, hand: [98, 98], foot: [120, 150], foot2: [66, 148], k2: 'down' },
                     { hip: [94, 122], t: -88, hand: [96, 126], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
     'db-split': [{ hip: [96, 94], t: -90, hand: [99, 100], foot: [120, 150], foot2: [66, 148], k2: 'down' },
@@ -105,8 +105,8 @@
     'bulgarian': [{ hip: [98, 94], t: -90, hand: [100, 99], foot: [124, 150], foot2: [52, 114], k2: 'down' },
                   { hip: [92, 120], t: -86, hand: [95, 126], foot: [124, 150], foot2: [52, 114], k2: 'down' }],
     'hip-hinge': [hingeA, hingeB],
-    'kb-rdl': [o(STAND, { hand: [104, 96] }), { hip: [84, 96], t: -25, hand: [126, 128], foot: [100, 150], foot2: [96, 150] }],
-    'sl-rdl': [o(STAND, { hand: [104, 96], foot2: [92, 146] }), { hip: [88, 94], t: -10, hand: [133, 136], foot: [100, 150], foot2: [32, 86], k2: 'down' }],
+    'kb-rdl': [o(STAND, { hand: [111, 99] }), { hip: [84, 96], t: -25, hand: [126, 128], foot: [100, 150], foot2: [96, 150] }],
+    'sl-rdl': [o(STAND, { hand: [111, 99], foot2: [92, 146] }), { hip: [88, 94], t: -10, hand: [133, 136], foot: [100, 150], foot2: [32, 86], k2: 'down' }],
     'wu-jacks': [o(STAND, { foot2: [92, 150] }), o(STAND, { hand: [122, 4], hand2: [80, 4], foot2: [90, 150] })],
     'wu-arms': [o(STAND, { hand: [150, 46] }), o(STAND, { hand: [101, -4] })],
     'wu-scap': [pushTop, o(pushTop, plank([58, 150], [150, 106]))],
@@ -116,14 +116,14 @@
   };
 
   const PROPS = {
-    'dead-hang': BAR, 'scap-pull': BAR, 'neg-pullup': BAR, 'pullup': BAR, 'assisted-pullup': o(BAR, { chair: [52, 86, 112] }),
+    'dead-hang': BAR, 'scap-pull': BAR, 'neg-pullup': BAR, 'pullup': BAR, 'assisted-pullup': o(BAR, { chair: [88, 116, 137] }),
     'weighted-pullup': o(BAR, { wt: 'feet' }),
     'bent-row': RAIL_ROW, 'inv-row': RAIL_ROW, 'fe-row': o(RAIL_ROW, { chair: [10, 46, 118] }), 'db-row': { chair: [134, 186, 112], wt: 'hand' },
     'incline-pushup': { rail: [140, 200, 100] }, 'deficit-pushup': { par: [148, 134] }, 'decline-pushup': { chair: [24, 60, 120] },
     'bench-dip': { chair: [36, 84, 110] }, 'dip-hold': RAIL_DIP, 'neg-dip': RAIL_DIP, 'dip': RAIL_DIP, 'weighted-dip': o(RAIL_DIP, { wt: 'feet' }),
     'incline-pike': { par: [184, 134] }, 'elevated-pike': { chair: [36, 76, 100] }, 'db-press': { wt: 'hand' }, 'wall-hs': { wall: 172 },
     'box-squat': { chair: [46, 80, 116] }, 'goblet-squat': { wt: 'kbhand' }, 'tempo-squat': { wt: 'kbhand' },
-    'supported-split': { rail: [116, 196, 96] }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
+    'supported-split': { rail: [132, 212, 96] }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
     'kb-rdl': { wt: 'kbhand' }, 'sl-rdl': { wt: 'kbhand' },
   };
 

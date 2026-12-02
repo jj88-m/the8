@@ -17,7 +17,7 @@ OFF = np.array([hipc[0], 0, hipc[2]])  # centre the hips on x/z
 JR = {k: v - OFF for k, v in JR.items()}
 shc = (JR['shoulderR'] + JR['shoulderL']) / 2; hipc = (JR['hipR'] + JR['hipL']) / 2
 
-BONES = ['torso', 'head', 'uaN', 'uaF', 'faN', 'faF', 'haN', 'haF', 'thN', 'thF', 'shN', 'shF', 'ftN', 'ftF', 'fgN', 'fgF', 'fpN', 'fpF']
+BONES = ['torso', 'head', 'uaN', 'uaF', 'faN', 'faF', 'haN', 'haF', 'thN', 'thF', 'shN', 'shF', 'ftN', 'ftF', 'fgN', 'fgF', 'fpN', 'fpF', 'tbN', 'tbF']
 KNUCKLE, MIDJ = 0.15, 0.205  # finger joints, distance from the wrist along the hand (rig units)
 BI = {b: i for i, b in enumerate(BONES)}
 FRONT = np.array([1., 0, 0])
@@ -193,7 +193,7 @@ def weights_for(V, side, allow_head=False):
 PARENT = {'torso': None, 'head': 'torso'}
 for n_ in 'NF':
     PARENT.update({'ua' + n_: 'torso', 'fa' + n_: 'ua' + n_, 'ha' + n_: 'fa' + n_, 'th' + n_: 'torso', 'sh' + n_: 'th' + n_, 'ft' + n_: 'sh' + n_})
-for n_ in 'NF': PARENT.update({'fg' + n_: 'ha' + n_, 'fp' + n_: 'fg' + n_})
+for n_ in 'NF': PARENT.update({'fg' + n_: 'ha' + n_, 'fp' + n_: 'fg' + n_, 'tb' + n_: 'ha' + n_})
 DEPTH = {b: 0 for b in BONES}
 for b in BONES:
     x = b
@@ -331,6 +331,13 @@ for sp in skins:
         ski[m1, 0] = BI['ha' + n_]; ski[m1, 1] = BI['fg' + n_]; skw[m1, 0] = 1 - b1[m1]; skw[m1, 1] = b1[m1]
         m2 = fing & (t >= (KNUCKLE + MIDJ) / 2 + 0.005)
         ski[m2, 0] = BI['fg' + n_]; ski[m2, 1] = BI['fp' + n_]; skw[m2, 0] = 1 - b2[m2]; skw[m2, 1] = b2[m2]
+        # thumb: its own joint near the base, so it can close around the bar from the other side
+        thm = (~fing) & (t > 0.03)
+        band = thm & (t > 0.05) & (t < 0.07)
+        piv = sp['m'].vertices[band].mean(0) if band.sum() > 5 else w + dd * 0.06
+        REST['tb' + n_] = dict(o=piv.tolist(), x=r_['x'], y=r_['y'])
+        b3 = ss(0.045, 0.08, t); m3 = thm
+        ski[m3, 0] = BI['ha' + n_]; ski[m3, 1] = BI['tb' + n_]; skw[m3, 0] = 1 - b3[m3]; skw[m3, 1] = b3[m3]
     if sp['seg'].startswith('ft'):  # blend the ankle with the shin
         s_ = 'R' if sp['seg'] == 'ftN' else 'L'; a_ = JR['ankle' + s_][1]
         b = np.clip((sp['m'].vertices[:, 1] - (a_ + 0.01)) / 0.08, 0, 1); b = b * b * (3 - 2 * b)
