@@ -787,5 +787,94 @@
    "sides": true,
    "cue": "Hands on the wall, back leg straight, heel pressed down. Lean in gently."
   }
- ]
+ ],
+ "orset": [
+  {
+   "id": "or-chin",
+   "name": "Chin tucks",
+   "secs": 30,
+   "cue": "Glide your head straight back, making a double chin. Hold two seconds, release, repeat."
+  },
+  {
+   "id": "or-roll",
+   "name": "Shoulder rolls and arm circles",
+   "secs": 30,
+   "cue": "Roll your shoulders back and down, then make big slow arm circles."
+  },
+  {
+   "id": "or-ext",
+   "name": "Standing back extension",
+   "secs": 30,
+   "cue": "Hands on your lower back. Gently lean back and look up a little. Breathe."
+  },
+  {
+   "id": "cd-chest",
+   "name": "Chest opener",
+   "secs": 30,
+   "cue": "Clasp your hands behind you. Lift your chest and squeeze your shoulder blades. Breathe slowly."
+  },
+  {
+   "id": "cd-lat",
+   "name": "Lat and shoulder stretch",
+   "secs": 30,
+   "cue": "Hands on the chair, arms straight. Push your hips back and let your chest sink."
+  },
+  {
+   "id": "cd-hip",
+   "name": "Kneeling hip-flexor stretch",
+   "secs": 60,
+   "sides": true,
+   "cue": "Back knee down. Squeeze that glute and shift your hips forward. Stay tall."
+  }
+ ],
+ "mistakes": {
+  "pushup": [
+   "mk-pushup",
+   "Sagging hips",
+   "Hips drop toward the floor, so the low back takes the strain.",
+   "Squeeze your glutes and brace your belly; keep one straight line from head to heels."
+  ],
+  "row": [
+   "mk-row",
+   "Hips sagging under the bar",
+   "The body bends at the hips and only the arms work.",
+   "Keep the body stiff like a plank and pull your chest, not your chin, to the bar."
+  ],
+  "pullup": [
+   "mk-pullup",
+   "Half reps",
+   "Stopping with the chin well below the bar \u2014 and not going all the way down.",
+   "Start from a full hang and pull until your chin clears the bar."
+  ],
+  "dip": [
+   "mk-dip",
+   "Going too deep, shoulders rolling forward",
+   "Sinking far below the bars stresses the front of the shoulder.",
+   "Lower until your upper arms are about level with the bars, shoulders down and back."
+  ],
+  "pike": [
+   "mk-pike",
+   "Hips dropping",
+   "The hips sink and it turns into a push-up, so the shoulders do less.",
+   "Keep the hips high and lower your head in front of your hands, like a triangle."
+  ],
+  "squat": [
+   "mk-squat",
+   "Chest collapsing forward",
+   "The chest folds to the knees and the heels get light.",
+   "Chest up, weight over the mid-foot, sit down between your heels."
+  ],
+  "split": [
+   "mk-split",
+   "Stance too short",
+   "Feet too close, so the front knee shoots far forward and the heel lifts.",
+   "Take a longer step and lower straight down; front heel stays planted."
+  ],
+  "rdl": [
+   "mk-rdl",
+   "Squatting the hinge",
+   "Bending the knees a lot instead of pushing the hips back.",
+   "Soft knees only. Push your hips back until you feel the back of your thighs."
+  ]
+ }
 }

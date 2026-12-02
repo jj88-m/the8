@@ -52,6 +52,8 @@
   const RAIL_ROW = { rail: [100, 180, 88] };
   const RAIL_DIP = { rail: [108, 192, 62] };
   const o = (...a) => Object.assign({}, ...a);
+  // move the hips but keep the shoulders where they were (for 'sagging' mistakes)
+  const sag = (p, dx, dy) => { const t = rad(p.t), sh = [p.hip[0] + Math.cos(t) * TOR, p.hip[1] + Math.sin(t) * TOR], hip = [p.hip[0] + dx, p.hip[1] + dy]; return o(p, { hip, t: Math.atan2(sh[1] - hip[1], sh[0] - hip[0]) * 180 / Math.PI }); };
 
   const pushTop = o(plank([58, 150], [149, 100]), { hand: [152, 150], foot: [58, 150] });
   const pushBot = o(plank([58, 150], shAt([58, 150], 136)), { hand: [152, 150], foot: [58, 150], e: 'up' });
@@ -113,6 +115,19 @@
     'wu-hips': [o(STAND, { hip: [94, 90] }), o(STAND, { hip: [106, 90] })],
     'wu-gm': [o(STAND, { hand: [96, 92] }), o(hingeB, { hand: [86, 94] })],
     'wu-squat': [STAND, { hip: [92, 130], t: -70, hand: [120, 122], foot: [104, 150], foot2: [100, 150], ep: 'down' }],
+    // common mistakes, shown in red in the Guide
+    'mk-pushup': [sag(pushTop, 0, 13), sag(pushBot, 0, 9)],
+    'mk-row': [sag(rowB, 0, 10), sag(rowT, 0, 14)],
+    'mk-pullup': [HB, o(HT, { hip: [100, 94], foot: [88, 140] })],
+    'mk-dip': [dipT, o(dipB, { hip: [139, 90], t: -42 })],
+    'mk-pike': [o(pikeT, { hip: [116, 112], t: 22 }), o(pikeB, { hip: [124, 116], t: 30 })],
+    'mk-squat': [STAND, o(sqB, { hip: [80, 112], t: -22, hand: [126, 128] })],
+    'mk-split': [{ hip: [100, 94], t: -90, hand: [102, 98], foot: [112, 150], foot2: [84, 146], k2: 'down' }, { hip: [104, 112], t: -84, hand: [106, 116], foot: [112, 150], foot2: [84, 140], k2: 'down' }],
+    'mk-rdl': [o(STAND, { hand: [104, 96], e: 'back' }), { hip: [86, 116], t: -52, hand: [108, 126], foot: [100, 150], foot2: [96, 150], e: 'up' }],
+    // after a long case in the OR: neck, upper back, low back
+    'or-chin': [o(STAND, { head: 0 }), o(STAND, { head: -14, hip: [99, 90] })],
+    'or-roll': [o(STAND, { hand: [150, 46] }), o(STAND, { hand: [101, -4] })],
+    'or-ext': [o(STAND, { hand: [90, 92], e: 'back' }), o(STAND, { t: -100, hip: [102, 90], hand: [92, 92], e: 'back' })],
     // cool-down stretches (held; the two poses differ only slightly so the figure "breathes" into the stretch)
     'cd-chest': [o(STAND, { hand: [90, 100], e: 'back' }), o(STAND, { t: -94, hand: [84, 104], e: 'back' })],
     'cd-lat': [{ hip: [80, 98], t: -12, hand: [160, 110], foot: [96, 150], foot2: [92, 150], k: 'fwd' }, { hip: [76, 100], t: -6, hand: [160, 110], foot: [96, 150], foot2: [92, 150], k: 'fwd' }],
@@ -130,7 +145,7 @@
     'bench-dip': { chair: [36, 84, 110] }, 'dip-hold': RAIL_DIP, 'neg-dip': RAIL_DIP, 'dip': RAIL_DIP, 'weighted-dip': o(RAIL_DIP, { wt: 'feet' }),
     'incline-pike': { par: [184, 134] }, 'elevated-pike': { chair: [36, 76, 100] }, 'db-press': { wt: 'hand' }, 'wall-hs': { wall: 172 },
     'box-squat': { chair: [46, 80, 116] }, 'goblet-squat': { wt: 'kbhand' }, 'tempo-squat': { wt: 'kbhand' },
-    'supported-split': { rail: [76, 156, 96] }, 'cd-lat': { chair: [150, 190, 112] }, 'cd-quad': { wall: 156 }, 'cd-calf': { wall: 160 }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
+    'supported-split': { rail: [76, 156, 96] }, 'mk-pullup': BAR, 'mk-row': RAIL_ROW, 'mk-dip': RAIL_DIP, 'cd-lat': { chair: [150, 190, 112] }, 'cd-quad': { wall: 156 }, 'cd-calf': { wall: 160 }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
     'kb-rdl': { wt: 'kbhand' }, 'sl-rdl': { wt: 'kbhand' },
   };
 
@@ -175,7 +190,7 @@
   }
 
   function lerpJ(a, b, k) { const r = {}; for (const key in a) r[key] = [a[key][0] + (b[key][0] - a[key][0]) * k, a[key][1] + (b[key][1] - a[key][1]) * k]; return r; }
-  const SWING = new Set(['wu-jacks', 'wu-arms']);
+  const SWING = new Set(['wu-jacks', 'wu-arms', 'or-roll']);
   function straighten(j) {
     for (const [e, h] of [['el', 'hand'], ['el2', 'hand2']]) {
       const dx = j[h][0] - j.sh[0], dy = j[h][1] - j.sh[1], L = Math.hypot(dx, dy) || 1;

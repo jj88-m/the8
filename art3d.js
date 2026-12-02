@@ -24,6 +24,9 @@
   let FCURL = 1; // finger curl direction (+1 toward the palm)
   const PULLS = new Set(['dead-hang', 'scap-pull', 'neg-pullup', 'assisted-pullup', 'pullup', 'weighted-pullup']);
   const DIPS = new Set(['dip-hold', 'neg-dip', 'dip', 'weighted-dip', 'bench-dip']);
+  // mistake demos move like the real exercise
+  const MKBASE = { 'mk-pushup': 'pushup', 'mk-pike': 'pike-pushup', 'mk-squat': 'squat', 'mk-pullup': 'pullup', 'mk-dip': 'dip', 'mk-row': 'inv-row', 'mk-split': 'split-squat', 'mk-rdl': 'hip-hinge' };
+  for (const [mk, b] of Object.entries(MKBASE)) for (const S_ of [LATERAL, PUSHERS, PIKE, SQUATS, PULLS, DIPS]) if (S_.has(b)) S_.add(mk);
   // two-bone IK in 3D: root A, target T, lengths, pole = preferred bend direction
   function ik3(A, T, l1, l2, pole, zbias = 0) {
     const d = new THREE.Vector3().subVectors(T, A); let L = d.length();
@@ -57,7 +60,7 @@
     'wu-jacks': { P: [], S: ['calves', 'sdelts', 'quads'] }, 'wu-arms': { P: ['fdelts', 'sdelts', 'rdelts'], S: [] }, 'wu-scap': { P: [], S: ['traps', 'pecs'] },
     'wu-hips': { P: [], S: ['abs', 'glutes'] }, 'wu-gm': { P: ['hamstrings'], S: ['lowback'] }, 'wu-squat': { P: [], S: ['quads', 'glutes'] },
   };
-  function musclesFor(vid) { if (VARMUS[vid]) return VARMUS[vid]; const v = window.EXDATA && EXDATA.variants.find(x => x.id === vid); return (v && SLOTMUS[v.slot]) || { P: [], S: [] }; }
+  function musclesFor(vid) { if (/^mk-/.test(vid) && typeof MKBASE !== 'undefined' && MKBASE[vid]) vid = MKBASE[vid]; if (VARMUS[vid]) return VARMUS[vid]; const v = window.EXDATA && EXDATA.variants.find(x => x.id === vid); return (v && SLOTMUS[v.slot]) || { P: [], S: [] }; }
   const V = (p, z) => new THREE.Vector3((p[0] - 100) * S, (FLOOR - p[1]) * S, z);
   // ---- realistic anatomy model (BodyParts3D, CC BY 4.0) ----
   let modelP = null, LOADP = 0, MODEL_DONE = false;
@@ -291,8 +294,8 @@
     }
     function paintModel() {
       if (!MD) return;
-      const m = musclesFor(state.vid), arr = MD.mat.userData.uState.value;
-      MD.meta.groups.forEach((g, i) => { arr[i] = m.P.includes(g) ? 2 : m.S.includes(g) ? 1 : 0; });
+      const m = musclesFor(state.vid), arr = MD.mat.userData.uState.value, bad = /^mk-/.test(state.vid);
+      MD.meta.groups.forEach((g, i) => { arr[i] = bad ? (['none', 'bone', 'skin'].includes(g) ? 0 : 2) : m.P.includes(g) ? 2 : m.S.includes(g) ? 1 : 0; }); // a mistake demo shows the whole body in red
     }
     function anchorHand(h, pr, sgz, shY) {
       const W = (x, y) => new THREE.Vector3((x - 100) * S, y, sgz);
@@ -461,7 +464,8 @@
       const headM = (Mt_) => {
         let a = 0; // + tips the head back (look up), - tucks the chin
         const lean = Math.acos(Math.max(-1, Math.min(1, tdir.y)));
-        if (PULLS.has(state.vid)) a = 0.24 * Math.min(1, Math.max(0, k)); // eyes up to the bar as the chin rises over it
+        if (state.vid === 'or-chin') a = -0.28 * Math.min(1, Math.max(0, k)); // chin tuck: head glides back, chin drops
+        else if (PULLS.has(state.vid)) a = 0.24 * Math.min(1, Math.max(0, k)); // eyes up to the bar as the chin rises over it
         else if (DIPS.has(state.vid)) a = -0.12; // slight chin tuck, eyes forward-down
         else if (PUSHERS.has(state.vid) || fwd.y > 0.3) a = 0; // push-ups, pikes, rows: head in line with the spine
         else if (tdir.y > 0.2 && fwd.y < 0) a = Math.min(0.55, lean * 0.55); // leaning forward (squats, hinges): eyes ahead, not at the floor
@@ -611,7 +615,7 @@
       }
     }
     function centerOf() {
-      const { j } = Art.pose(state.vid, 0.5); const pts = Object.values(j);
+      const { j } = Art.pose(state.vid, 0.5); const pts = ['hip', 'sh', 'head', 'el', 'hand', 'el2', 'hand2', 'kn', 'foot', 'kn2', 'foot2'].map(k => j[k]).filter(Boolean); // joints only (not the direction vectors)
       const ys = pts.map(p => p[1]), xs = pts.map(p => p[0]);
       return V([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2 + 6], 0);
     }
