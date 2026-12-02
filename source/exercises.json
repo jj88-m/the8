@@ -745,5 +745,47 @@
    "secs": 30,
    "cue": "Sink into a deep squat and open your hips."
   }
+ ],
+ "cooldown": [
+  {
+   "id": "cd-chest",
+   "name": "Chest opener",
+   "secs": 30,
+   "cue": "Clasp your hands behind you. Lift your chest and squeeze your shoulder blades. Breathe slowly."
+  },
+  {
+   "id": "cd-lat",
+   "name": "Lat and shoulder stretch",
+   "secs": 30,
+   "cue": "Hands on the chair, arms straight. Push your hips back and let your chest sink."
+  },
+  {
+   "id": "cd-quad",
+   "name": "Standing quad stretch",
+   "secs": 60,
+   "sides": true,
+   "cue": "Hold the wall. Pull your heel to your bottom, knees together, hips forward."
+  },
+  {
+   "id": "cd-ham",
+   "name": "Hamstring stretch",
+   "secs": 60,
+   "sides": true,
+   "cue": "Front heel down, leg straight. Hinge at the hips with a flat back until you feel the back of the leg."
+  },
+  {
+   "id": "cd-hip",
+   "name": "Kneeling hip-flexor stretch",
+   "secs": 60,
+   "sides": true,
+   "cue": "Back knee down. Squeeze that glute and shift your hips forward. Stay tall."
+  },
+  {
+   "id": "cd-calf",
+   "name": "Wall calf stretch",
+   "secs": 60,
+   "sides": true,
+   "cue": "Hands on the wall, back leg straight, heel pressed down. Lean in gently."
+  }
  ]
 }

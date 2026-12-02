@@ -52,8 +52,8 @@ input[type=text],input[type=number],select,textarea{width:100%;min-height:46px;p
 textarea{min-height:110px;resize:vertical}
 label.f{display:block;font-size:14px;color:var(--muted);margin:0 0 4px}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:var(--safeb)}
-.tabs nav{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
-.tab{height:var(--tabh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;border:0;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
+.tabs nav{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.tab{height:var(--tabh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;border:0;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer}
 .tab svg{width:24px;height:24px}.tab[aria-current=page]{color:var(--accent)}
 /* today */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
@@ -146,6 +146,14 @@ details summary{cursor:pointer;font-weight:600;padding:8px 0;list-style:none}det
 body.bigtype .player .pname{font-size:34px}body.bigtype .player .counter .val{font-size:120px}body.bigtype .player .btn.big{min-height:68px;font-size:22px}
 body.bigtype .player .coachp .num{font-size:64px}body.bigtype .player #coph{font-size:26px}body.bigtype .player .steps li{font-size:18px}body.bigtype .player .ringv,body.bigtype .player #ptime{font-size:64px}
 body.bigtype .player .stage3d.compact{height:min(30vh,250px)}
+
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal>b{text-align:center;font-size:11px;color:var(--muted);padding:2px 0}
+.cday{border:1px solid var(--line);background:var(--card2);border-radius:10px;min-height:52px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:inherit;font:inherit;cursor:pointer}
+.cday .n{font:700 16px "Barlow Condensed",sans-serif}.cday .l{font-size:10px;font-weight:700;line-height:1.1;text-align:center;min-height:12px}
+.cday.work{background:color-mix(in srgb,var(--accent) 22%,var(--card2));border-color:var(--accent)}.cday.work .l{color:var(--accent)}
+.cday.duty{background:color-mix(in srgb,#4a7bd1 30%,var(--card2));border-color:#4a7bd1}.cday.away{background:color-mix(in srgb,#8a6bd1 25%,var(--card2))}
+.cday.recover{border-color:var(--ok)}.cday.today{outline:2px solid var(--text,#fff);outline-offset:1px}.cday.done .l{color:var(--ok)}
+.sheet label input,.sheet label select{display:block;width:100%;margin-top:4px}
 </style>
 </head>
 <body>

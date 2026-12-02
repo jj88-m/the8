@@ -113,6 +113,13 @@
     'wu-hips': [o(STAND, { hip: [94, 90] }), o(STAND, { hip: [106, 90] })],
     'wu-gm': [o(STAND, { hand: [96, 92] }), o(hingeB, { hand: [86, 94] })],
     'wu-squat': [STAND, { hip: [92, 130], t: -70, hand: [120, 122], foot: [104, 150], foot2: [100, 150], ep: 'down' }],
+    // cool-down stretches (held; the two poses differ only slightly so the figure "breathes" into the stretch)
+    'cd-chest': [o(STAND, { hand: [90, 100], e: 'back' }), o(STAND, { t: -94, hand: [84, 104], e: 'back' })],
+    'cd-lat': [{ hip: [80, 98], t: -12, hand: [160, 110], foot: [96, 150], foot2: [92, 150], k: 'fwd' }, { hip: [76, 100], t: -6, hand: [160, 110], foot: [96, 150], foot2: [92, 150], k: 'fwd' }],
+    'cd-quad': [o(STAND, { t: -86, hand: [150, 58], hand2: [88, 96], foot2: [86, 98] }), o(STAND, { t: -86, hand: [150, 58], hand2: [86, 94], foot2: [84, 96] })],
+    'cd-ham': [{ hip: [94, 92], t: -58, hand: [116, 114], foot: [124, 150], foot2: [92, 150] }, { hip: [92, 93], t: -48, hand: [119, 118], foot: [124, 150], foot2: [92, 150] }],
+    'cd-hip': [{ hip: [92, 118], t: -88, hand: [96, 116], foot: [126, 150], foot2: [58, 150] }, { hip: [96, 120], t: -94, hand: [98, 118], foot: [126, 150], foot2: [58, 150] }],
+    'cd-calf': [{ hip: [96, 92], t: -72, hand: [154, 70], foot: [114, 150], foot2: [62, 150] }, { hip: [100, 94], t: -68, hand: [154, 70], foot: [116, 150], foot2: [62, 150] }],
   };
 
   const PROPS = {
@@ -123,7 +130,7 @@
     'bench-dip': { chair: [36, 84, 110] }, 'dip-hold': RAIL_DIP, 'neg-dip': RAIL_DIP, 'dip': RAIL_DIP, 'weighted-dip': o(RAIL_DIP, { wt: 'feet' }),
     'incline-pike': { par: [184, 134] }, 'elevated-pike': { chair: [36, 76, 100] }, 'db-press': { wt: 'hand' }, 'wall-hs': { wall: 172 },
     'box-squat': { chair: [46, 80, 116] }, 'goblet-squat': { wt: 'kbhand' }, 'tempo-squat': { wt: 'kbhand' },
-    'supported-split': { rail: [76, 156, 96] }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
+    'supported-split': { rail: [76, 156, 96] }, 'cd-lat': { chair: [150, 190, 112] }, 'cd-quad': { wall: 156 }, 'cd-calf': { wall: 160 }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
     'kb-rdl': { wt: 'kbhand' }, 'sl-rdl': { wt: 'kbhand' },
   };
 
