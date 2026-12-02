@@ -16,7 +16,11 @@
   const PUSHERS = new Set(['incline-pushup', 'knee-pushup', 'pushup', 'deficit-pushup', 'decline-pushup', 'wu-scap', 'incline-pike', 'pike-pushup', 'elevated-pike']);
   const PIKE = new Set(['incline-pike', 'pike-pushup', 'elevated-pike']);
   const SQUATS = new Set(['box-squat', 'squat', 'goblet-squat', 'tempo-squat', 'wu-squat']);
-  const RAILW = 0.29; // dip bars / parallettes: half the distance between them
+  const RAILW = 0.29;
+  // how the hand closes around a bar of each thickness, measured on the model: finger curl at the knuckles and middle joints,
+  // and where the bar's centre sits in the hand (out from the palm, along the hand from the wrist)
+  const GRIPS = [{ r: 0.025, c: [1.6, 1.1], o: [0.028, 0.129], t: [-0.5, 1.3] }, { r: 0.03, c: [1.4, 0.8], o: [0.037, 0.132], t: [-0.5, 1.2] }, { r: 0.035, c: [1.1, 0.7], o: [0.043, 0.135], t: [-0.4, 1.2] }];
+  const gripFit = r => GRIPS.reduce((a, g) => Math.abs(g.r - (r || 0.035)) < Math.abs(a.r - (r || 0.035)) ? g : a); // dip bars / parallettes: half the distance between them
   let FCURL = 1; // finger curl direction (+1 toward the palm)
   const PULLS = new Set(['dead-hang', 'scap-pull', 'neg-pullup', 'assisted-pullup', 'pullup', 'weighted-pullup']);
   const DIPS = new Set(['dip-hold', 'neg-dip', 'dip', 'weighted-dip', 'bench-dip']);
@@ -295,10 +299,10 @@
       const K = (v, kind) => { v.kind = kind; return v; };
       if (h[1] >= 146.5) return K(W(h[0], 0.035), 'flat');
       const BC = (v, y) => { v.bc = W(h[0], y); return v; }; // the bar's centre line, where the fingers wrap
-      if (pr.bar && Math.abs(h[1] - pr.bar[2]) < 4) { const y = (FLOOR - pr.bar[2]) * S + (state.barDY || 0); return BC(K(W(h[0], y), 'bar'), y); }
+      if (pr.bar && Math.abs(h[1] - pr.bar[2]) < 4) { const y = (FLOOR - pr.bar[2]) * S + (state.barDY || 0); const v = BC(K(W(h[0], y), 'bar'), y); v.r = 0.035; return v; }
       // gripping a rail or parallette: the wrist sits just above and inside the bar, which lies in the palm
-      if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) { const u = Math.min(1, Math.max(0, (shY - h[1] + 2) / 10)), pull = u * u * (3 - 2 * u); return BC(K(W(h[0], (FLOOR - pr.rail[2]) * S + 0.045 - 0.105 * pull), 'grip'), (FLOOR - pr.rail[2]) * S); } // pulling: wrist eases below the rail
-      if (pr.par && Math.abs(h[1] - pr.par[1]) < 4) return BC(K(W(h[0], (FLOOR - pr.par[1]) * S + 0.045), 'grip'), (FLOOR - pr.par[1]) * S);
+      if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) { const u = Math.min(1, Math.max(0, (shY - h[1] + 2) / 10)), pull = u * u * (3 - 2 * u); const v = BC(K(W(h[0], (FLOOR - pr.rail[2]) * S + 0.045 - 0.105 * pull), 'grip'), (FLOOR - pr.rail[2]) * S); v.r = 0.03; return v; } // pulling: wrist eases below the rail
+      if (pr.par && Math.abs(h[1] - pr.par[1]) < 4) { const v = BC(K(W(h[0], (FLOOR - pr.par[1]) * S + 0.045), 'grip'), (FLOOR - pr.par[1]) * S); v.r = 0.025; return v; }
       if (pr.chair && Math.abs(h[1] - pr.chair[2]) < 4 && h[0] >= pr.chair[0] - 4 && h[0] <= pr.chair[1] + 4) return K(W(h[0], (FLOOR - pr.chair[2]) * S + 0.03), 'flat');
       return null;
     }
@@ -307,6 +311,8 @@
       if (pr.chair && Math.abs(f[1] - pr.chair[2]) < 6 && f[0] >= pr.chair[0] - 6 && f[0] <= pr.chair[1] + 6) { const top = (FLOOR - pr.chair[2]) * S; const v = new THREE.Vector3((f[0] - 100) * S, top + ankleH * 0.7, sgz); v.base = top; v.chair = true; return v; }
       return null;
     }
+    // distance from the wrist to the point the arm's reach is measured to (part-way into the palm)
+    function GW() { if (state.gw == null) state.gw = MD.rig.fa - new THREE.Vector3().setFromMatrixPosition(MD.restM.haN).distanceTo(new THREE.Vector3().setFromMatrixPosition(MD.restM.faN)); return state.gw; }
     function poseModel(k) {
       const { j, pr } = Art.pose(state.vid, k); const R = MD.rig, J = {};
       const LAT = LATERAL.has(state.vid), PUSH = PUSHERS.has(state.vid), SQ = SQUATS.has(state.vid);
@@ -332,16 +338,16 @@
           if (!aH) { // same for a hand that holds a bar or rests on a support at either end of the move
             if (!state.ha) state.ha = {};
             if (!(s in state.ha)) { state.ha[s] = null; for (const kk of [0, 1]) { const jj = Art.pose(state.vid, kk).j, h2 = s === 'N' ? jj.hand : jj.hand2; const a2 = anchorHand(h2, pr, 0, jj.sh[1]); if (a2) state.ha[s] = a2; } }
-            const c = state.ha[s]; if (c) { aH = new THREE.Vector3((ha[0] - 100) * S, c.y, sg * grip); aH.kind = c.kind; if (c.bc) aH.bc = new THREE.Vector3(aH.x, c.bc.y, 0); }
+            const c = state.ha[s]; if (c) { aH = new THREE.Vector3((ha[0] - 100) * S, c.y, sg * grip); aH.kind = c.kind; aH.r = c.r; if (c.bc) aH.bc = new THREE.Vector3(aH.x, c.bc.y, 0); }
           }
           if (aH && aH.bc) aH.bc.z = aH.kind === 'grip' ? sg * RAILW : aH.z; // rails and parallettes sit at fixed width
           if (aH && aH.bc) { // aim the palm (not the bar's centre) so the body is placed for a real grip from the start
             const up = aH.bc.y > S0.y ? 1 : -1, inw = new THREE.Vector3(0, 0, -sg), outw = new THREE.Vector3(0, 0, sg), tb = new THREE.Vector3(0, up, 0);
             let hn_, hf_;
-            if (aH.kind === 'grip') { hn_ = inw.clone().multiplyScalar(0.45).add(tb).normalize(); hf_ = tb.clone().multiplyScalar(2).addScaledVector(outw, 0.6).normalize(); }
-            else { hn_ = new THREE.Vector3(); hf_ = new THREE.Vector3(); }
-            const p_ = aH.bc.clone().addScaledVector(hf_, -0.045).addScaledVector(hn_, -(aH.kind === 'bar' ? 0 : 0.045));
-            const bc_ = aH.bc, kd_ = aH.kind; aH = p_; aH.bc = bc_; aH.kind = kd_;
+            if (aH.kind === 'grip') { hn_ = inw.clone().multiplyScalar(0.45).add(tb).normalize(); hf_ = tb.clone().multiplyScalar(2).addScaledVector(outw, 0.6).normalize(); hf_.addScaledVector(hn_, -hf_.dot(hn_)).normalize(); }
+            else { hf_ = tb.clone(); hn_ = new THREE.Vector3(fwd.x, 0, fwd.z).normalize(); if (hn_.lengthSq() < 0.5) hn_.set(1, 0, 0); }
+            const gf = gripFit(aH.r), p_ = aH.bc.clone().addScaledVector(hf_, -gf.o[1] + GW()).addScaledVector(hn_, -gf.o[0]); // the arm's end point sits a little past the wrist
+            const bc_ = aH.bc, kd_ = aH.kind, r_ = aH.r; aH = p_; aH.bc = bc_; aH.kind = kd_; aH.r = r_;
           }
           let aF = anchorFoot(ft, pr, sg * fzs, R.ankleH);
           if (!aF) { // a foot that is planted at either end of the move stays planted the whole way (no popping on and off the floor)
@@ -425,6 +431,31 @@
         for (const s of ['N', 'F']) { const o = L[s]; if (!o.aH) continue; const v = new THREE.Vector3().subVectors(o.S0, o.aH); const l = v.length(); if (l < minD) { d.add(v.normalize().multiplyScalar(minD - l)); c++; } }
         if (c) { d.multiplyScalar(1 / c); d.z = 0; Mt = torsoAt(new THREE.Vector3().setFromMatrixPosition(Mt).add(d)); L = solve(Mt); ikAll(); }
       }
+      // gripping: aim each arm so the bar ends up inside the closed hand, using the hand's real angle on the bar
+      const wantFor = (o) => {
+        const fa_ = new THREE.Vector3().subVectors(o.Hd, o.E).normalize(), sg = o.sg; let hn_, hf_;
+        if (o.aH.kind === 'bar') { hf_ = fa_.clone(); hf_.z = 0; hf_.normalize(); hn_ = fwd.clone().sub(tdir); hn_.z = 0; hn_.addScaledVector(hf_, -hn_.dot(hf_)).normalize(); }
+        else { const toBar = new THREE.Vector3(0, o.aH.bc.y > o.S0.y ? 1 : -1, 0); hn_ = new THREE.Vector3(0, 0, -sg).multiplyScalar(0.45).add(toBar).normalize(); hf_ = fa_.clone().add(toBar).addScaledVector(new THREE.Vector3(0, 0, sg), 0.6); if (toBar.y > 0) hf_.x = 0; hf_.normalize(); hf_.addScaledVector(hn_, -hf_.dot(hn_)).normalize(); }
+        const gf = gripFit(o.aH.r); return o.aH.bc.clone().addScaledVector(hf_, -gf.o[1]).addScaledVector(hn_, -gf.o[0]).addScaledVector(fa_, GW());
+      };
+      const regrip = () => { for (const s of ['N', 'F']) { const o = L[s]; if (!o.aH || !o.aH.bc) continue; const w = wantFor(o), a = o.aH; a.copy(w); o.tH = a; } };
+      state.gripFix = null;
+      if (anyH && (L.N.aH && L.N.aH.bc || L.F.aH && L.F.aH.bc)) {
+        const solve0 = solve; let g0 = null;
+        for (let r = 0; r < 3; r++) { regrip(); g0 = ['N', 'F'].map(s => L[s].aH && L[s].aH.clone()); for (const s of ['N', 'F']) { const o = L[s]; if (o.aH) [o.E, o.Hd] = ik3(o.S0, o.tH, R.ua, R.fa, o.epole, o.zb || 0); } }
+        // keep these grip points when the body is solved again below
+        state.gripFix = g0;
+      }
+      if (anyH && state.gripFix) {
+        // hanging, supported, or holding a bar with the feet down: if the arms fall short of the grip, move the whole body to it
+        for (let it = 0; it < (anyF ? 4 : 8); it++) {
+          const d = new THREE.Vector3(); let c = 0;
+          for (const s of ['N', 'F']) if (L[s].aH) { d.add(new THREE.Vector3().subVectors(L[s].aH, L[s].Hd)); c++; }
+          d.multiplyScalar(1.4 / c); d.z = 0; if (d.length() < 0.005) break;
+          Mt = torsoAt(new THREE.Vector3().setFromMatrixPosition(Mt).add(d)); L = solve(Mt); ikAll(); regrip(); for (const s of ['N', 'F']) { const o = L[s]; if (o.aH) [o.E, o.Hd] = ik3(o.S0, o.tH, R.ua, R.fa, o.epole, o.zb || 0); }
+        }
+      }
+      api._dbg2 = () => ['N', 'F'].map(s => ({ any: [!!anyH, !!anyF], tH: L[s].tH.toArray().map(x => +x.toFixed(3)), aH: L[s].aH && L[s].aH.toArray().map(x => +x.toFixed(3)), Hd: L[s].Hd.toArray().map(x => +x.toFixed(3)), bc: L[s].aH && L[s].aH.bc && L[s].aH.bc.toArray().map(x => +x.toFixed(3)), S0: L[s].S0.toArray().map(x => +x.toFixed(3)) }));
       // ---- bone matrices
       // ---- head and neck: how the head is carried for each move (the neck muscles bend smoothly between torso and head)
       const headM = (Mt_) => {
@@ -457,7 +488,7 @@
       for (const s of ['N', 'F']) {
         const o = L[s], sg = o.sg;
         let ua, fa, Mua, Mfa, Mha, hn, hf, kind;
-        for (let pass = 0; pass < 2; pass++) {
+        for (let pass = 0; pass < 4; pass++) {
         ua = new THREE.Vector3().subVectors(o.E, o.S0).normalize(); fa = new THREE.Vector3().subVectors(o.Hd, o.E).normalize();
         const tip = new THREE.Vector3().subVectors(o.E, o.S0.clone().add(o.Hd).multiplyScalar(.5)), sh2h = new THREE.Vector3().subVectors(o.Hd, o.S0).normalize();
         tip.addScaledVector(sh2h, -tip.dot(sh2h)); // how far the elbow sticks out of the shoulder-hand line
@@ -476,9 +507,10 @@
         } else if (kind === 'grip') {
           // neutral grip on a rail or parallette: palm faces in and onto the bar, fingers wrap around its outer side, thumb forward
           const toBar = o.aH.y > o.S0.y ? new THREE.Vector3(0, 1, 0) : DOWN.clone(); // pulling: bar above the hand; pushing: bar under the palm
-          hn = inward.clone().multiplyScalar(0.45).add(toBar).normalize(); hf = fa.clone().add(toBar).addScaledVector(outward, 0.6).normalize();
+          hn = inward.clone().multiplyScalar(0.45).add(toBar).normalize(); hf = fa.clone().add(toBar).addScaledVector(outward, 0.6); if (toBar.y > 0) hf.x = 0; hf.normalize(); // no tilt along the rail, so it lies straight across the palm
         } else if (kind === 'bar') {
-          hn = perp(fwd.clone().sub(tdir), fa, fwd); // overhand: palms face away from you
+          hf = fa.clone(); hf.z = 0; hf.normalize(); // the bar runs straight across the palm: the wrist takes up the angle of a wide grip
+          hn = fwd.clone().sub(tdir); hn.z = 0; hn.addScaledVector(hf, -hn.dot(hf)).normalize(); // overhand: palms face away from you
         } else if (state.vid === 'db-press') hn = perp(fwd, fa, fwd);
         else if (pr.wt === 'kbhand') hn = perp(fwd.clone().negate(), fa, fwd); // both hands on one handle, palms toward the thighs
         else if (Math.abs(fa.y) < 0.6 && !pr.wt) hn = perp(DOWN, fa, fwd); // arms reaching forward or out: palms down
@@ -499,19 +531,23 @@
         const wrist = new THREE.Vector3().setFromMatrixPosition(child(Mfa, 'fa' + s, 'ha' + s));
         Mha = basisM(hn, hf, wrist); o.hn = hn; o.hf = hf; o.fa = fa;
           // gripping: the bar lies across the base of the fingers on the palm side, not through the hand
-          if (pass === 1 || !kind || kind === 'flat' || !o.aH.bc) break;
-          const want = o.aH.bc.clone().addScaledVector(hf, -0.045).addScaledVector(hn, -(kind === 'bar' ? 0.075 : 0.05));
-          const tgt = want.clone(); tgt.kind = kind; tgt.bc = o.aH.bc; o.aH = tgt; o.tH = tgt;
+          if (pass === 3 || !kind || kind === 'flat' || !o.aH.bc) break;
+          // measure where the bar actually sits in this hand, and move the hand by the miss (not along the bar)
+          const gf = gripFit(o.aH.r), cur = wrist.clone().addScaledVector(hn, gf.o[0]).addScaledVector(hf, gf.o[1]);
+          const miss = new THREE.Vector3().subVectors(o.aH.bc, cur), bax = kind === 'bar' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+          miss.addScaledVector(bax, -miss.dot(bax)); if (miss.length() < 0.003) break;
+          const tgt = o.Hd.clone().add(miss); tgt.kind = kind; tgt.bc = o.aH.bc; tgt.r = o.aH.r; o.aH = tgt; o.tH = tgt;
           [o.E, o.Hd] = ik3(o.S0, o.tH, R.ua, R.fa, o.epole, o.zb || 0);
         }
         setB('ua' + s, Mua); setB('fa' + s, Mfa); setB('ha' + s, Mha);
         { // fingers: wrap around a bar, rest flat on the floor, curl round a weight, relax otherwise
-          const kd = o.aH && o.aH.kind, c1 = kd === 'bar' || kd === 'grip' ? 1.45 : kd === 'flat' ? 0.08 : pr.wt ? 1.25 : 0.35, c2 = kd === 'bar' || kd === 'grip' ? 1.5 : kd === 'flat' ? 0.05 : pr.wt ? 1.35 : 0.45;
+          const kd = o.aH && o.aH.kind, gf = (kd === 'bar' || kd === 'grip') && gripFit(o.aH.r); let c1 = gf ? gf.c[0] : kd === 'flat' ? 0.08 : pr.wt ? 1.25 : 0.35, c2 = gf ? gf.c[1] : kd === 'flat' ? 0.05 : pr.wt ? 1.35 : 0.45;
+          if (window.__curl) [c1, c2] = window.__curl;
           const Mfg = Mha.clone().multiply(MD.restInv['ha' + s]).multiply(MD.restM['fg' + s]).multiply(new THREE.Matrix4().makeRotationZ(-FCURL * c1));
           const Mfp = Mfg.clone().multiply(MD.restInv['fg' + s]).multiply(MD.restM['fp' + s]).multiply(new THREE.Matrix4().makeRotationZ(-FCURL * c2));
           if (MD.BI['fg' + s] != null) { setB('fg' + s, Mfg); setB('fp' + s, Mfp); }
-          if (MD.BI['tb' + s] != null) { const ct = kd === 'bar' || kd === 'grip' ? 0.95 : kd === 'flat' ? 0 : pr.wt ? 0.8 : 0.2;
-            setB('tb' + s, Mha.clone().multiply(MD.restInv['ha' + s]).multiply(MD.restM['tb' + s]).multiply(new THREE.Matrix4().makeRotationY((s === 'N' ? -1 : 1) * FCURL * ct)).multiply(new THREE.Matrix4().makeRotationZ(-FCURL * ct * 0.5))); }
+          if (MD.BI['tb' + s] != null) { let ct = kd === 'bar' || kd === 'grip' ? 0.95 : kd === 'flat' ? 0 : pr.wt ? 0.8 : 0.2, tz = ct * 0.5; if (gf && gf.t) [ct, tz] = gf.t; if (window.__thumb) [ct, tz] = window.__thumb;
+            setB('tb' + s, Mha.clone().multiply(MD.restInv['ha' + s]).multiply(MD.restM['tb' + s]).multiply(new THREE.Matrix4().makeRotationY((s === 'N' ? -1 : 1) * FCURL * ct)).multiply(new THREE.Matrix4().makeRotationZ(-FCURL * tz))); }
         }
         let th, sn, shinFront, Mth, Msh, Mft;
         for (let pass = 0; pass < 5; pass++) {

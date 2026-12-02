@@ -79,7 +79,7 @@
   const POSES = {
     'dead-hang': [HB, o(HB, { hip: [100, 108] })], 'scap-pull': [HB, o(HB, { hip: [100, 102] })],
     'neg-pullup': [HT, HB], 'pullup': [HB, HT], 'weighted-pullup': [HB, HT],
-    'assisted-pullup': [o(HB, { foot: [106, 137], foot2: [98, 137], k: 'fwd', k2: 'fwd' }), o(HT, { hip: [100, 72], foot: [106, 137], foot2: [98, 137] })],
+    'assisted-pullup': [o(HB, { foot: [106, 140], foot2: [98, 140], k: 'fwd', k2: 'fwd' }), o(HT, { hip: [100, 72], foot: [106, 140], foot2: [98, 140] })],
     'bent-row': [{ hip: [104, 145], t: -10, hand: [121, 88], foot: [80, 150], sup: 1 }, { hip: [104, 122], t: -38, hand: [121, 88], foot: [80, 150], sup: 1 }],
     'inv-row': [rowB, rowT], 'fe-row': [ferB, ferT],
     'db-row': [{ hip: [82, 98], t: -12, hand: [124, 140], hand2: [152, 112], e2: 'back', foot: [72, 150], foot2: [62, 150] },
@@ -116,14 +116,14 @@
   };
 
   const PROPS = {
-    'dead-hang': BAR, 'scap-pull': BAR, 'neg-pullup': BAR, 'pullup': BAR, 'assisted-pullup': o(BAR, { chair: [88, 116, 137] }),
+    'dead-hang': BAR, 'scap-pull': BAR, 'neg-pullup': BAR, 'pullup': BAR, 'assisted-pullup': o(BAR, { chair: [88, 116, 140] }),
     'weighted-pullup': o(BAR, { wt: 'feet' }),
     'bent-row': RAIL_ROW, 'inv-row': RAIL_ROW, 'fe-row': o(RAIL_ROW, { chair: [10, 46, 118] }), 'db-row': { chair: [134, 186, 112], wt: 'hand' },
     'incline-pushup': { rail: [140, 200, 100] }, 'deficit-pushup': { par: [148, 134] }, 'decline-pushup': { chair: [24, 60, 120] },
     'bench-dip': { chair: [36, 84, 110] }, 'dip-hold': RAIL_DIP, 'neg-dip': RAIL_DIP, 'dip': RAIL_DIP, 'weighted-dip': o(RAIL_DIP, { wt: 'feet' }),
     'incline-pike': { par: [184, 134] }, 'elevated-pike': { chair: [36, 76, 100] }, 'db-press': { wt: 'hand' }, 'wall-hs': { wall: 172 },
     'box-squat': { chair: [46, 80, 116] }, 'goblet-squat': { wt: 'kbhand' }, 'tempo-squat': { wt: 'kbhand' },
-    'supported-split': { rail: [132, 212, 96] }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
+    'supported-split': { rail: [76, 156, 96] }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
     'kb-rdl': { wt: 'kbhand' }, 'sl-rdl': { wt: 'kbhand' },
   };
 
