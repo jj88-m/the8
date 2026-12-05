@@ -53,8 +53,15 @@ window.GAME = (() => {
     { id: 'network', cat: 'Charisma', n: 'Met a consultant / SGOP fellow', xp: { CHA: 15, WIS: 3 } },
     { id: 'groom', cat: 'Charisma', n: 'Haircut / grooming / new clothes', xp: { CHA: 5 } },
     // Family
-    { id: 'date', cat: 'Family', n: 'Date with spouse', xp: { CHA: 12, WIS: 4, VIT: 2 } },
-    { id: 'child', tm: 30, cat: 'Family', n: 'Quality time with your child (30 min+)', xp: { WIS: 6, CHA: 6 } },
+    { id: 'date', cat: 'Family', n: 'Date with your spouse', xp: { CHA: 15, WIS: 5, VIT: 2, LUK: 2 }, fam: 1, fm: 120, notimer: 1 },
+    { id: 'spouse', cat: 'Family', n: 'Quality time with your spouse — talk, walk, movie (per 10 min)', xp: { CHA: 2, WIS: 2 }, min: 10, fam: 1, notimer: 1 },
+    { id: 'child', cat: 'Family', n: 'Play time with your child (per 10 min)', xp: { CHA: 2, WIS: 2, VIT: 1 }, min: 10, fam: 1, notimer: 1 },
+    { id: 'meal', cat: 'Family', n: 'Family meal together, phones down', xp: { CHA: 5, WIS: 3, VIT: 2 }, fam: 1, fm: 30, notimer: 1 },
+    { id: 'bedtime', cat: 'Family', n: 'Bedtime routine or story with your child', xp: { CHA: 4, WIS: 4 }, fam: 1, fm: 20, notimer: 1 },
+    { id: 'outing', cat: 'Family', n: 'Family outing or trip', xp: { CHA: 20, WIS: 10, LUK: 5, VIT: 3 }, fam: 1, fm: 180, notimer: 1 },
+    { id: 'chores', cat: 'Family', n: 'Took a chore off your spouse’s plate', xp: { CHA: 4, WIS: 4 }, fam: 1, fm: 20, notimer: 1 },
+    { id: 'milestone', cat: 'Family', n: 'Was there for your child’s milestone (first word, step, school event…)', xp: { CHA: 8, WIS: 10, LUK: 10 }, fam: 1, fm: 30, notimer: 1 },
+    { id: 'kin', cat: 'Family', n: 'Called or visited parents or relatives', xp: { CHA: 5, WIS: 3 }, fam: 1, fm: 15, notimer: 1 },
     // VIT (manual — The 8 fills these automatically)
     { id: 'protein', cat: 'Vitality', n: 'Hit protein target', xp: { VIT: 6, STR: 2 } },
     { id: 'water', cat: 'Vitality', n: 'Hit water target', xp: { VIT: 4 } },
@@ -184,6 +191,13 @@ window.GAME = (() => {
     Q('family', 'f1', 'Recruit your party', { d: 'Ask your spouse to make her own character (Party tab → Add a player on this phone, or on her phone). Let her pick her own goals.', steps: ['Spouse created a character', 'She picked at least 3 goals'], reward: { CHA: 50, LUK: 20 } }),
     Q('family', 'f2', '4 dates in a month', { auto: 'count30:date:4', reward: { CHA: 80, WIS: 30 } }),
     Q('family', 'f3', 'Family day (no phones)', { steps: ['Done'], reward: { WIS: 40, CHA: 40 } }),
+    Q('family', 'f4', 'Keep the hearth — reach your weekly family-time goal 4 weeks', { auto: 'hearth:4', reward: { CHA: 120, WIS: 60, LUK: 40 }, title: 'Hearthkeeper', d: 'Set the weekly goal in Train → Family (default 7 hours).' }),
+    Q('family', 'f5', 'Bedtime stories — 30 nights', { auto: 'count:bedtime:30', reward: { CHA: 80, WIS: 60 }, title: 'Storyteller' }),
+    Q('family', 'f6', 'Phone-free family meals on 7 days', { auto: 'count:meal:7', reward: { CHA: 30, WIS: 40, VIT: 30 } }),
+    Q('family', 'f7', 'Homecoming — family time after 5 duties', { auto: 'count:homecoming:5', reward: { CHA: 60, VIT: 40, WIS: 30 }, d: 'The first family moment within a day after a duty ends gives a Homecoming bonus.' }),
+    Q('family', 'f8', 'Four family outings or trips', { auto: 'count:outing:4', reward: { CHA: 150, WIS: 50, LUK: 30 }, g: 100, title: 'Wayfarer' }),
+    Q('family', 'f9', '100 hours of play time with your child', { auto: 'mins:child:6000', reward: { CHA: 200, WIS: 150, VIT: 50 }, title: 'Hero Parent' }),
+    Q('family', 'f10', '12 dates with your spouse', { auto: 'count:date:12', reward: { CHA: 150, WIS: 50, LUK: 30 }, title: 'Sweetheart' }),
   ];
 
   /* Goal templates for a new player (e.g. your spouse) to pick from. */
@@ -228,6 +242,8 @@ window.GAME = (() => {
     ['party', 'Party of Two', 'Have a party member', 'party:1'],
     ['chap10', 'Ten Chapters', 'Finish 10 chapters', 'chapters:10'],
     ['pb5', 'Record Breaker', 'Set 5 personal bests', 'pbs:5'],
+    ['fam1', 'Family First', 'Your first proven family moment', 'count:famany:1'],
+    ['hearth1', 'Warm Hearth', 'Reach your weekly family-time goal', 'hearthw:1'],
     ['music1', 'First Note', 'Music Studio heard you play', 'mtotal:1'],
     ['master1', 'In Tune', 'Master your first Music Studio exercise (90+)', 'count:mmaster:1'],
     ['serene7', 'Calm Waters', '7 Serene days', 'serene:7'],
@@ -239,6 +255,7 @@ window.GAME = (() => {
     { n: 'Movie night', p: 200 },
     { n: 'New book', p: 400 },
     { n: 'Nice dinner out with spouse', p: 800 },
+    { n: 'Family staycation weekend', p: 3000 },
     { n: 'New gym gear', p: 1500 },
     { n: 'Instrument upgrade (violin?)', p: 5000 },
   ];

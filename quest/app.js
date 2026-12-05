@@ -139,6 +139,23 @@ const MS_KEY = 'musicstudio→lifequest·v1', MS_NAMES = { piano: 'Piano', guita
 const SERENE_MIN = 15;
 function studio(k, dflt) { try { const v = localStorage.getItem('studio.' + k); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; } }
 function musicMins(day) { return P.log.filter(x => x.src === 'Music Studio' && x.mins && dkey(new Date(x.t)) === day).reduce((t, x) => t + x.mins, 0); }
+function hearthCard() {
+  const m = weekFam(), g = hearthGoal();
+  return `<div class="hearth"><div class="row" style="margin:0;justify-content:space-between"><b>❤ Hearth this week</b><span class="small">${Math.round(m / 6) / 10} / ${g / 60} h</span></div><div class="pbar"><i style="width:${Math.min(100, m / g * 100)}%"></i></div>
+   <p class="tiny muted">Reach your weekly goal for a Hearth chest (+30 CHA +20 WIS +10 LUK +50 G). The first family moment after a duty gives a 🏠 Homecoming bonus. Your spouse confirms these as witness — no phone needed during the moment itself.</p>
+   <label class="small">Weekly goal (hours) <input type="number" min="1" max="60" data-act="hearthset" value="${g / 60}" style="width:80px"></label></div>`;
+}
+/* ---- Family: weekly hearth goal, homecoming after duty ---- */
+function famMins(since) { return P.log.filter(x => x.fm && x.t >= since).reduce((t, x) => t + x.fm, 0); }
+function weekFam() { return famMins(new Date(weekKey() + 'T00:00').getTime()); }
+function hearthGoal() { return (P.settings.hearth || 7) * 60; }
+function familyBonus(rec) {
+  P.hearthW = P.hearthW || {}; P.homecome = P.homecome || {}; const msgs = [];
+  const dk = Object.keys(P.duty || {}).find(k => { const e = P.duty[k], end = new Date(k + 'T09:00').getTime() + (e.hrs || 24) * 36e5; return !P.homecome[k] && rec.t >= end - 36e5 && rec.t <= end + 864e5; });
+  if (dk) { P.homecome[dk] = 1; gain({ CHA: 10, VIT: 5, WIS: 5 }, { a: 'homecoming', n: `🏠 Homecoming — family time after duty (${dk})` }, { nocap: true }); msgs.push('🏠 Homecoming +10 CHA +5 VIT +5 WIS'); }
+  const wk = weekKey(); if (!P.hearthW[wk] && weekFam() >= hearthGoal()) { P.hearthW[wk] = 1; gain({ CHA: 30, WIS: 20, LUK: 10 }, { a: 'hearth', n: `❤ Hearth chest — ${P.settings.hearth || 7} h of family time this week`, g: 50 }, { nocap: true }); msgs.push('❤ Hearth chest +30 CHA +20 WIS +10 LUK +50 G'); say('loot'); }
+  if (msgs.length) { save(); render(); toast(msgs.join(' · ')); }
+}
 function sereneOn() { return (P.serene || 0) > Date.now(); }
 function importMusic(quiet) {
   if (!P) return null;
@@ -341,6 +358,7 @@ function autoProgress(q) { // returns [cur, target] or null
     case 'count': { const set = a[1].split(','); return [Math.min(P.log.filter(x => set.includes(x.a)).length, +a[2]), +a[2]]; }
     case 'count30': { const since = Date.now() - 30 * 864e5; return [Math.min(P.log.filter(x => x.a === a[1] && x.t >= since).length, +a[2]), +a[2]]; }
     case 'mins': { const m = P.log.filter(x => x.a === a[1]).reduce((t, x) => t + (x.mins || 0), 0); return [Math.min(Math.floor(m), +a[2]), +a[2]]; }
+    case 'hearth': { const n = Object.keys(P.hearthW || {}).length; return [Math.min(n, +a[1]), +a[1]]; }
     case 'mtotal': { const m = P.log.filter(x => x.src === 'Music Studio').reduce((t, x) => t + (x.mins || 0), 0); return [Math.min(Math.floor(m), +a[1]), +a[1]]; }
     case 'mdays': { const per = {}; P.log.filter(x => x.src === 'Music Studio' && x.mins).forEach(x => { const k = dkey(new Date(x.t)); per[k] = (per[k] || 0) + x.mins; }); const n = Object.values(per).filter(v => v >= +a[1]).length; return [Math.min(n, +a[2]), +a[2]]; }
     case 'mweek': { const L = P.log.filter(x => x.src === 'Music Studio' && x.mins).sort((p, q) => p.t - q.t); let best = 0; L.forEach(x => { best = Math.max(best, new Set(L.filter(y => y.t >= x.t && y.t < x.t + 7 * 864e5).map(y => y.a)).size); }); return [Math.min(best, +a[1]), +a[1]]; }
@@ -412,7 +430,8 @@ function checkAch() {
       case 'chapters': ok = chapters >= +a[1]; break;
       case 'pbs': ok = Object.keys(P.pbs).length >= +a[1]; break;
       case 'mtotal': ok = P.log.some(x => x.src === 'Music Studio' && x.mins); break;
-      case 'count': ok = P.log.filter(x => x.a === a[1]).length >= +a[2]; break;
+      case 'count': ok = (a[1] === 'famany' ? P.log.filter(x => x.fm) : P.log.filter(x => x.a === a[1])).length >= +a[2]; break;
+      case 'hearthw': ok = Object.keys(P.hearthW || {}).length >= +a[1]; break;
       case 'serene': ok = Object.keys(P.sereneDays || {}).length >= +a[1]; break;
     }
     if (ok) { P.ach[id] = Date.now(); P.gold += 25; P.goldEarned += 25; setTimeout(() => { toast(`🏆 Achievement: ${n} (+25 G)`); say('achievement'); }, 400); }
@@ -570,6 +589,7 @@ function suggestions(sv) {
   const dt = P.duty && P.duty[today];
   if (dt) { const hn = placeById(dt.h)?.n || 'hospital', ci = P.checkins.find(c => !c.end && c.place === dt.h) || P.checkins.some(c => c.place === dt.h && dkey(new Date(c.start)) === today); out.unshift({ n: `On duty at ${hn}`, why: ci ? 'Checked in — this shift is verified (+25% Gold)' : 'Check in there to verify the shift: +25% Gold, +5 LUK', stat: 'LUK', xp: dutyReward(dt).g, act: ci ? 'tab' : 'whereami', data: 'data-tab="work"', done: !!ci }); }
   else if (shield) out.unshift({ n: 'Away / duty day', why: 'Shield is on: no rust, streak safe', stat: 'LUK', xp: 0, act: 'tab', data: 'data-tab="work"', done: true });
+  { const fm = weekFam(), g = hearthGoal(); out.push({ n: `Family time this week (${Math.round(fm / 6) / 10}/${g / 60} h)`, why: 'Hearth · CHA + WIS · confirmed by your spouse', stat: 'CHA', xp: 15, act: 'tab', data: 'data-tab="train"', done: fm >= g }); }
   out.push({ n: 'Journal: one line about today', why: 'WIS', stat: 'WIS', xp: 8, act: 'journal', done: did('journal') });
   return out;
 }
@@ -669,7 +689,7 @@ function viewTrain() {
     ${G.TESTS.map(t => { const pb = P.pbs[t.id]; return `<button class="test" data-act="test" data-t="${t.id}"><span class="sic" style="background:${ST[t.stat].c}22;color:${ST[t.stat].c}">${ST[t.stat].ic}</span><span><b>${esc(t.n)}</b><span class="tiny muted">${pb ? `PB ${pb.v} ${t.unit}` : 'No record yet'}</span></span><span class="tiny" style="color:${ST[t.stat].c}">${t.stat}</span></button>`; }).join('')}
   </section>
   ${!P.linkThe8 ? `<section class="card"><h2>📏 Body (CHA)</h2>${bodyForm()}</section>` : `<section class="card"><h2>📏 Body (CHA)</h2><p class="small muted">Chest, arm and waist come from The 8 (Body tab). CHA from body ratios: <b>${metric('CHA')}</b> / 40. ${bodyLine()}</p><button class="btn ghost small" data-act="open8">Open The 8</button></section>`}
-  ${cats.map(c => `<section class="card"><h2>${esc(c)}</h2>${c === 'Bard' ? `<button class="act musicgo" data-act="openmusic"><span>🎵 Practise in Music Studio — minutes it hears count automatically</span><span class="tiny">${Math.floor(musicMins(dkey()))}/${SERENE_MIN} min today${sereneOn() ? ' · 🎶 Serene' : ''}</span></button><p class="tiny muted">Or use the timer below for practice away from the phone.</p>` : ''}<div class="acts">${G.ACTIONS.filter(a => a.cat === c && !a.book).map(a => `<button class="act" data-act="log" data-a="${a.id}"><span>${esc(a.n)}</span><span class="tiny">${Object.entries(a.xp).filter(([, v]) => v).map(([s, v]) => `<b style="color:${ST[s].c}">+${v}${s}</b>`).join(' ')}${a.g ? ` <b class="gold">+${a.g}G</b>` : ''}</span></button>`).join('')}</div></section>`).join('')}`;
+  ${cats.map(c => `<section class="card"><h2>${esc(c)}</h2>${c === 'Family' ? hearthCard() : ''}${c === 'Bard' ? `<button class="act musicgo" data-act="openmusic"><span>🎵 Practise in Music Studio — minutes it hears count automatically</span><span class="tiny">${Math.floor(musicMins(dkey()))}/${SERENE_MIN} min today${sereneOn() ? ' · 🎶 Serene' : ''}</span></button><p class="tiny muted">Or use the timer below for practice away from the phone.</p>` : ''}<div class="acts">${G.ACTIONS.filter(a => a.cat === c && !a.book).map(a => `<button class="act" data-act="log" data-a="${a.id}"><span>${esc(a.n)}</span><span class="tiny">${Object.entries(a.xp).filter(([, v]) => v).map(([s, v]) => `<b style="color:${ST[s].c}">+${v}${s}</b>`).join(' ')}${a.g ? ` <b class="gold">+${a.g}G</b>` : ''}</span></button>`).join('')}</div></section>`).join('')}`;
 }
 function bodyLine() { const h = heightCm(), c = latestBody('chest'), w = latestBody('waist'), a = latestBody('arm'); return [c && w && `chest÷waist ${(c / w).toFixed(2)}`, a && h && `arm÷height ${(a / h).toFixed(2)}`, w && h && `waist÷height ${(w / h).toFixed(2)}`].filter(Boolean).join(' · ') || 'Add tape measurements in The 8 to score it.'; }
 function bodyForm() { return `<div class="grid2">${[['hcm', 'Height (cm)', P.hcm], ['chest', 'Chest (cm)', latestBody('chest')], ['waist', 'Waist (cm)', latestBody('waist')], ['arm', 'Flexed arm (cm)', latestBody('arm')]].map(([k, l, v]) => `<label class="small">${l}<input type="number" step="0.1" data-act="meas" data-k="${k}" value="${v || ''}"></label>`).join('')}</div><p class="tiny muted">CHA from body: ${metric('CHA')} / 40 · ${bodyLine()}</p>`; }
@@ -739,7 +759,7 @@ const PROOF_WINDOW = 24 * 3.6e6;
 let TOOLRES = {}; // values measured by in-app tools this session (test id → value)
 function actionSpec(id) {
   const a = G.ACTIONS.find(x => x.id === id);
-  return { kind: 'xp', a: id, title: a.n, xp: a.xp, g: a.g || 0, per10: !!a.min, timer: a.tm || (a.min ? 10 : 0) };
+  return { kind: 'xp', a: id, title: a.n, xp: a.xp, g: a.g || 0, per10: !!a.min, timer: a.notimer ? 0 : a.tm || (a.min ? 10 : 0), fam: !!a.fam };
 }
 function specReward(spec, mins) {
   if (spec.kind !== 'xp') return { xp: spec.xp || {}, g: spec.g || 0 };
@@ -750,7 +770,7 @@ const proofLabel = v => v === 'tool' ? '🎯 measured' : v === 'the8' ? '💪 Th
 function applyClaim(spec, via) {
   const tag = ` · ${proofLabel(via)}`;
   switch (spec.kind) {
-    case 'xp': { const r = specReward(spec, spec.mins); const rec = gain(r.xp, { a: spec.a, n: spec.title + (spec.mins ? ` · ${spec.mins} min` : '') + tag, g: r.g, mins: spec.mins || 0, proof: via, pid: spec.pid }); toast(`${Object.entries(rec.xp).map(([s, v]) => `+${v} ${s}`).join(' ') || 'Daily cap reached'}${rec.g ? ` +${rec.g} G` : ''} (${proofLabel(via)})`); break; }
+    case 'xp': { const r = specReward(spec, spec.mins); const A = G.ACTIONS.find(x => x.id === spec.a), fm = A && A.fam ? (spec.mins || A.fm || 0) : 0; const rec = gain(r.xp, { a: spec.a, n: spec.title + (spec.mins ? ` · ${spec.mins} min` : '') + tag, g: r.g, mins: spec.mins || 0, fm, proof: via, pid: spec.pid }); toast(`${Object.entries(rec.xp).map(([s, v]) => `+${v} ${s}`).join(' ') || 'Daily cap reached'}${rec.g ? ` +${rec.g} G` : ''} (${proofLabel(via)})`); if (fm) setTimeout(() => familyBonus(rec), 900); break; }
     case 'quest': { const q = allQuests().find(x => x.id === spec.q); if (q) { qs(q.id).proof = via; complete(q); } break; }
     case 'boss': { const q = allQuests().find(x => x.id === spec.q); if (q) bossResult(q, spec.score, via); break; }
     case 'chap': { const b = P.books.find(x => x.id === spec.b); if (!b) break; b.done[spec.i]++; gain({ INT: spec.h === 'read' ? 30 : 20 }, { a: spec.h, n: `${b.n} ch ${spec.i + 1} — ${spec.h === 'read' ? 'read' : 'listened'} (pass ${b.done[spec.i]})${tag}`, proof: via }); break; }
@@ -769,7 +789,8 @@ function proofSheet(spec) {
    <p class="tiny muted">Self-reported entries don’t count. Choose a proof:</p>
    ${spec.timer ? `<button class="proof" data-act="pf-timer"><b>⏱ Do it now with the timer</b><span class="tiny muted">The app measures it. Counts only while Life Quest stays open on screen${spec.per10 ? '' : ` (at least ${spec.timer} min)`}.</span></button>` : ''}
    ${spec.per10 ? `<label class="small">Minutes (for photo or witness)<input type="number" id="pf-min" value="20" inputmode="numeric"></label>` : ''}
-   <button class="proof" data-act="pf-photo"><b>📷 Photo or video proof</b><span class="tiny muted">Take it now (or pick one taken in the last 24 h) — e.g. your suture pad, the lap box screen, the score sheet.</span></button>
+   ${spec.fam ? `<p class="tiny">❤ Best proof for family time: your spouse confirms it (👀 witness — she’s asked automatically when you’re together), or a family photo.</p>` : ''}
+   <button class="proof" data-act="pf-photo"><b>📷 Photo or video proof</b><span class="tiny muted">Take it now (or pick one taken in the last 24 h) — e.g. ${spec.fam ? 'a photo together, the dinner table, the bedtime book' : 'your suture pad, the lap box screen, the score sheet'}.</span></button>
    <input type="file" id="pf-file" accept="image/*,video/*" capture="environment" hidden>
    <button class="proof" data-act="pf-witness" ${P.cloud ? '' : 'disabled'}><b>👀 Ask a witness</b><span class="tiny muted">${P.cloud ? 'Your party confirms it. Anyone near you right now is asked first.' : 'Join an online party first (Party tab).'}</span></button>
    ${pend ? `<p class="tiny muted">${pend} claim${pend > 1 ? 's' : ''} waiting for a witness.</p>` : ''}`);
@@ -1465,7 +1486,7 @@ document.addEventListener('change', e => { const el = e.target; if (el.dataset.a
 /* ---------- MORE ---------- */
 function viewMore() {
   const pr = P.profile || {};
-  return `<section class="card"><div class="mhead"><h2>👤 ${esc(pr.name || P.name)}</h2><button class="btn small" data-act="profile">Edit</button></div>
+  return `<a class="card helpcard" href="../help/"><b>❓ Help & guides</b><span class="tiny muted">Adding books, Google Drive, sign-in codes, witness, alarms, family time, FAQ</span></a><section class="card"><div class="mhead"><h2>👤 ${esc(pr.name || P.name)}</h2><button class="btn small" data-act="profile">Edit</button></div>
    <p class="small muted">${[pr.occupation, pr.stage, ageOf(pr.birth) && ageOf(pr.birth) + ' yrs', pr.workplace, pr.city].filter(Boolean).map(esc).join(' · ') || 'Add your details'}</p>${pr.motto ? `<p class="small"><i>“${esc(pr.motto)}”</i></p>` : ''}
    <div class="row"><button class="btn ghost small" data-act="alarms">⏰ Wake alarms (${esc(pr.wake || '05:30')})</button><button class="btn ghost small" data-act="healthhelp">❤ Apple Health</button><button class="btn ghost small" data-act="tour" data-i="0">Tour</button></div></section>
   <section class="card"><h2>🪙 Loot shop — ${fmt(P.gold)} Gold</h2><p class="tiny muted">Real-life rewards you set yourself. Gold comes from duty days, clinic, surgeries, quests and loot drops.</p>
@@ -1702,6 +1723,7 @@ document.addEventListener('click', e => {
     case 'undo': undoLog(d.id); break;
     case 'open8': location.href = '../'; break;
     case 'openmusic': location.href = '../music/'; break;
+    case 'famlog': break;
     case 'newplayer': onboarding(true, 'local'); closeSheet(); break;
     case 'obgo': obGo(!!d.add, d.m); break;
     case 'obmode': onboarding(false, d.m); break;
@@ -1752,6 +1774,7 @@ function onChange(el, a, d) {
   if (a === 'bookch') { const b = P.books.find(x => x.id === d.b), n = clamp(+el.value || 1, 1, 300); b.done = b.done.slice(0, n).concat(Array(Math.max(0, n - b.done.length)).fill(0)); b.ch = n; save(); bookSheet(d.b); }
   if (a === 'meas') { const v = parseFloat(el.value); if (d.k === 'hcm') P.hcm = v || ''; else { const k = dkey(); let r = P.body.find(x => x.d === k); if (!r) P.body.push(r = { d: k }); r[d.k] = v; } save(); render(); }
   if (a === 'cap') { P.settings.cap = clamp(+el.value || 200, 50, 2000); save(); }
+  if (a === 'hearthset') { P.settings.hearth = clamp(Math.round(+el.value || 7), 1, 60); save(); render(); }
   if (a === 'rename') { P.name = el.value.trim() || P.name; save(); render(); }
   if (a === 'hue') { P.hue = +el.value; save(); render(); }
   if (a === 'title') { P.title = el.value; save(); render(); }

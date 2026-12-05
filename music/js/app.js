@@ -100,7 +100,8 @@ function homeView() {
     <button class="room" style="--c:${r.color}" data-go="#room-${k}">
       <span class="ico">${ICONS[k]}</span><b>${r.name}</b><span class="muted small">${has(k) ? daysAgo(roomLast(k)) : "no instrument yet"}</span>
     </button>`; }).join("")}</div>
-  <p class="muted small foot">Prop your phone near the instrument in a quiet room. For drums, use the kit's speaker rather than headphones so I can hear the drums.</p>`;
+  <p class="muted small foot">Prop your phone near the instrument in a quiet room. For drums, use the kit's speaker rather than headphones so I can hear the drums.</p>
+  ${ON_NETLIFY ? "" : `<p class="small foot"><a href="../help/#music">❓ How music counts in Life Quest</a> · <a href="../help/">All guides</a></p>`}`;
   bindGo();
   $("#xcopy")?.addEventListener("click", copyTransfer);
 }

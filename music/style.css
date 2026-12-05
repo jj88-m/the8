@@ -132,3 +132,4 @@ table.mini tr.me td{background:light-dark(#f2efe6,#222c29)}
 .lqsent{font-weight:600;color:#b8902f}
 .moved{background:#c9a24a22;border:1px solid #c9a24a88;border-radius:16px;padding:14px;margin-bottom:14px}.moved p{margin:6px 0 10px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:#14201e;color:#fff;padding:10px 16px;border-radius:12px;z-index:99;font-weight:600}
+.foot a{color:var(--accent);font-weight:600}

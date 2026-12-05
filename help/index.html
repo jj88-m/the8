@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Help & guides · Life Quest</title>
+<meta name="theme-color" content="#0b0d12">
+<link rel="icon" href="../quest/icon-192.png">
+<style>
+:root{--bg:#0b0d12;--card:#141823;--line:#262c3a;--text:#e9e4d6;--muted:#9aa3b5;--gold:#d4a84b;--teal:#2fd3c0;--pink:#d65db1}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,#1b2030,transparent),var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 60px)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.logo{font:600 13px Georgia,serif;letter-spacing:.12em;color:var(--gold);white-space:nowrap}
+.hub{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.hub a{color:var(--text);text-decoration:none;font:600 11.5px system-ui;white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:5px 7px;background:var(--card)}
+h1{font:600 28px Georgia,serif;margin:8px 0 4px;color:var(--gold)}
+h2{font:600 13px system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:26px 4px 8px}
+.lead{color:var(--muted);margin:0 0 14px}
+#q{width:100%;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:6px}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:8px 0;overflow:hidden}
+details[open]{border-color:#d4a84b77}
+summary{cursor:pointer;list-style:none;padding:14px 16px;font-weight:600;display:flex;gap:10px;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"＋";margin-left:auto;color:var(--muted)}details[open] summary::after{content:"－"}
+.body{padding:0 16px 14px}
+.body p{margin:8px 0}
+ol,ul{padding-left:22px;margin:8px 0}li{margin:5px 0}
+b{color:#fff}
+code{font:13px ui-monospace,Menlo,monospace;background:#0b0d12;border:1px solid var(--line);border-radius:6px;padding:1px 5px;word-break:break-all}
+.tip{border-left:3px solid var(--teal);background:#2fd3c012;padding:8px 12px;border-radius:0 10px 10px 0;margin:10px 0;font-size:15px}
+.warn{border-left:3px solid #f0a04b;background:#f0a04b14;padding:8px 12px;border-radius:0 10px 10px 0;margin:10px 0;font-size:15px}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-size:13px;background:#0b0d12;white-space:nowrap}
+.btn{display:inline-block;margin-top:6px;color:#111;background:var(--gold);text-decoration:none;font-weight:700;border-radius:10px;padding:8px 14px;font-size:14px}
+.none{color:var(--muted);text-align:center;padding:20px;display:none}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}.toc a{font-size:13px;color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:4px 10px;background:var(--card)}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><span class="logo">❓ HELP</span><nav class="hub"><a href="../quest/">⚜ Quest</a><a href="../study/">📚 Study</a><a href="../music/">🎵 Music</a><a href="../">💪 The 8</a></nav></header>
+<h1>Guides & FAQ</h1>
+<p class="lead">Step-by-step help for Life Quest, Study Hall, The 8 and Music Studio. Tap a topic to open it, or search.</p>
+<input id="q" type="search" placeholder="Search: book, Google Drive, witness, alarm…" autocomplete="off">
+<nav class="toc"><a href="#start">Start here</a><a href="#study">Study Hall</a><a href="#quest">Life Quest</a><a href="#family-sec">Family</a><a href="#the8-sec">The 8 & Music</a><a href="#faq">Problems</a></nav>
+<p class="none" id="none">No guide matches that. Try another word, or ask Claude in your chat.</p>
+
+<h2 id="start">Start here</h2>
+
+<details id="one-icon"><summary>📱 One icon for all four apps</summary><div class="body">
+<p>Life Quest, Study Hall, The 8 and Music Studio share one Home Screen icon and one account. Switch between them with the buttons at the top of each app.</p>
+<ol>
+<li>On your iPhone, open <b>Safari</b> and go to <code>jj88-m.github.io/the8/quest/</code></li>
+<li>Tap <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.</li>
+<li>Open it from the Home Screen (not from Safari) from now on.</li>
+<li>Delete any older Life Quest, Study Hall, The 8 or Music Studio icons once your data is moved (see the next guides).</li>
+</ol>
+<div class="tip">Always use the Home Screen icon. Safari tabs and the icon keep separate data on iPhone, which is why opening the app in Safari can look like a brand-new account.</div>
+</div></details>
+
+<details id="sign-in"><summary>🔑 Sign in on another device (new phone, iPad, laptop)</summary><div class="body">
+<p><b>On the device that already has your hero:</b> Life Quest → <span class="pill">More</span> → Settings → <b>📱 Sign in another device</b>. You get a 6-digit code that works for 10 minutes.</p>
+<p><b>On the new device:</b> open <code>jj88-m.github.io/the8/quest/</code> → <b>I already have a hero</b> → type the code. Your hero, quests and Study Hall link come across.</p>
+<p><b>No other device at hand?</b> Use your <b>Recovery key</b> (starts with <code>LQR1.</code>). Get it now from More → Settings → <b>Recovery key</b> and keep it somewhere private, like your password manager or Notes. Anyone with the key can open your hero.</p>
+<div class="warn">Only tap <b>Create a new hero</b> if you really want a second, separate character.</div>
+</div></details>
+
+<details id="party"><summary>🤝 Play with your spouse (party)</summary><div class="body">
+<ol>
+<li>Your phone: Life Quest → <span class="pill">Party</span>. Your 6-letter party code is shown at the top.</li>
+<li>Her phone: add Life Quest to her Home Screen (first guide) → <b>Join my partner's party</b> → her name → your party code → she picks her own goals.</li>
+<li>From then on, you can be each other's <b>witness</b>, share party quests, and see each other's progress.</li>
+</ol>
+<p>Up to 4 people per party.</p>
+</div></details>
+
+<h2 id="study">Study Hall</h2>
+
+<details id="add-book"><summary>📖 Add a book (PDF)</summary><div class="body">
+<ol>
+<li>Study Hall → <span class="pill">Library</span> → <b>+ Add a book</b>.</li>
+<li>Pick the PDF. It can come from <b>On My iPhone</b>, <b>iCloud Drive</b> or <b>Google Drive</b> (see the next guide to make Drive show up).</li>
+<li>Study Hall reads it <b>on your phone</b> and suggests chapters. It uses the book's table of contents, or headings, or every N pages.</li>
+<li>Check the chapter list: untick parts you don't need (index, references), rename chapters if you like, then tap <b>Add to my library</b>.</li>
+<li>The book is ready to read and listen to right away, even offline.</li>
+<li>For summaries, key points, flashcards and quizzes, open the book → <b>✨ Process N chapters with Claude</b> (see <a href="#processing" style="color:var(--teal)">Claude processing</a>).</li>
+</ol>
+<div class="tip">Scanned PDFs (photos of pages) have no text to read. Run them through OCR first. Your laptop's "BOOKS TO STUDY (OCR)" folder is for this, or ask Claude to OCR the file.</div>
+<div class="tip">Big books: do it on Wi-Fi and keep the app open until "uploaded" shows. On a laptop it's faster: open the same link in Chrome, sign in with a code, and add the PDF there. It syncs to your phone.</div>
+</div></details>
+
+<details id="google-drive"><summary>☁️ Make Google Drive files show up (iPhone Files)</summary><div class="body">
+<p>The iPhone file picker can open files straight from Google Drive once Drive is turned on in the Files app. You only do this once.</p>
+<ol>
+<li>Install <b>Google Drive</b> from the App Store and sign in with your Google account.</li>
+<li>Open the <b>Files</b> app → <span class="pill">Browse</span> → the <b>•••</b> button (top right) → <b>Edit</b>.</li>
+<li>Turn on <b>Drive</b> → <b>Done</b>.</li>
+<li>Now, in Study Hall's <b>+ Add a book</b> or <b>Add audio files</b>, tap <b>Browse</b> → <b>Drive</b> → your folder (for example "Study Hall — SGOP Handbook").</li>
+</ol>
+<div class="tip">Drive files download when you pick them. For many or large files (like audiobook MP3s), use Wi-Fi and wait for the download circles to finish.</div>
+<p><b>Claude and your Drive:</b> Claude can save files into your Google Drive (for example book packs it makes for you) because Drive is connected in your Claude account. To check or reconnect: claude.ai → <b>Settings</b> → <b>Connectors</b> → Google Drive.</p>
+<p><b>Laptop:</b> open <code>drive.google.com</code>, download the file, then add it in Study Hall in Chrome.</p>
+</div></details>
+
+<details id="book-pack"><summary>📦 Add a ready-made book pack (.json)</summary><div class="body">
+<p>A book pack is a book Claude has already split and cleaned for you, like the <b>SGOP Treatment Handbook 2023 - Study Hall.json</b> in your Drive.</p>
+<ol>
+<li>Study Hall → <b>+ Add a book</b> → pick the <code>.json</code> file (Browse → Drive → "Study Hall — SGOP Handbook").</li>
+<li>It is added straight away with its chapters, with no splitting step, and starts uploading.</li>
+<li>Then add its audio files (see <a href="#audio" style="color:var(--teal)">audiobook MP3s</a>).</li>
+</ol>
+<p>Want a pack for another book? Send Claude the PDF in chat and ask for a "Study Hall pack".</p>
+</div></details>
+
+<details id="processing"><summary>✨ Claude processing (summaries, flashcards, quizzes)</summary><div class="body">
+<ol>
+<li>Open a book → <b>✨ Process N chapters with Claude</b>. To process one chapter only, open it and tap Process.</li>
+<li>The chapters upload and show <span class="pill">waiting</span>. Claude checks about <b>every hour</b>, at about :41 past, and does up to 5 chapters per run.</li>
+<li>Results download by themselves the next time Study Hall is open and online: summary, key points, flashcards, a 10-question quiz and answers to your questions. They're then kept for offline use.</li>
+</ol>
+<div class="tip">Can't wait? Tell Claude in chat "process my book now" and it can run the job right away.</div>
+<p>To send every new book automatically: Study Hall → <span class="pill">Me</span> → turn on <b>Send new books to Claude automatically</b>.</p>
+</div></details>
+
+<details id="audio"><summary>🎧 Add audiobook MP3s to a book</summary><div class="body">
+<ol>
+<li>Study Hall → open the book → <b>•••</b> → <b>🎧 Add audio files (MP3) to this book</b>.</li>
+<li>Select <b>all</b> the MP3s at once (Browse → Drive → the folder → <b>Select</b> → tap each → <b>Open</b>).</li>
+<li>They're matched to chapters by their names and stored <b>on this device</b>, so they play offline and from the lock screen.</li>
+<li>Chapters with a matched MP3 play that recording (your Kokoro Heart audiobook). The others are read aloud by the device voice.</li>
+</ol>
+<div class="tip">Each device needs its own copy of the audio (it's large). Add them on the phone you drive with.</div>
+</div></details>
+
+<details id="drive"><summary>🚗 Listen while driving (offline)</summary><div class="body">
+<p>Everything you've opened once works offline: reading, listening, quizzes and flashcards. Progress waits and syncs when you're back online.</p>
+<p><b>Drive mode</b> gives big buttons and keeps going chapter after chapter.</p>
+<ul>
+<li><b>Manual:</b> Study Hall → <span class="pill">Listen</span> → <b>🚗 Drive mode</b>.</li>
+<li><b>Automatic when the phone connects to the car:</b> open the <b>Shortcuts</b> app → Automation → <b>+</b> → <b>Bluetooth</b> → pick your car → <b>Run immediately</b> → action <b>Open URLs</b> → <code>https://jj88-m.github.io/the8/study/#drive</code></li>
+</ul>
+<div class="tip">Before leaving home, open the chapter once on Wi-Fi so its text and processed content are saved on the phone.</div>
+</div></details>
+
+<details id="study-xp"><summary>✦ How studying gives INT in Life Quest</summary><div class="body">
+<ul>
+<li>Read or listen to a chapter properly. Skimming faster than about 450 words a minute doesn't count.</li>
+<li>Then pass its <b>quiz</b>: 10 questions, 80% or better. INT goes to Life Quest by itself (30 for reading, 20 for listening, +5 for 90%+).</li>
+<li><b>Mock exams</b> (up to 40 questions) can attack a boss in Life Quest.</li>
+<li><b>Flashcards:</b> doing your daily review gives INT and WIS.</li>
+</ul>
+</div></details>
+
+<h2 id="quest">Life Quest</h2>
+
+<details id="proof"><summary>🛡 Proof: timer, photo, witness</summary><div class="body">
+<p>Nothing counts on your word alone. When you log something, pick one proof:</p>
+<ul>
+<li><b>⏱ Timer:</b> do it now with Life Quest open. The clock pauses if you leave the app.</li>
+<li><b>📷 Photo or video:</b> taken now, or within the last 24 hours.</li>
+<li><b>👀 Witness:</b> someone in your party confirms it. If your spouse is within 500 m and has opened Life Quest in the last 30 minutes, she's asked first, automatically. Location sharing has to be on for both of you.</li>
+</ul>
+<p>Automatic proofs need nothing from you: The 8 workouts, Study Hall quizzes, Music Studio (time it hears you play), GPS check-ins and Apple Health.</p>
+</div></details>
+
+<details id="duty"><summary>🏥 Duty schedule, OR log and map check-in</summary><div class="body">
+<ol>
+<li>Life Quest → <span class="pill">Work</span> → tap a day on the calendar → pick the hospital and shift. A 24-hour duty runs 9 am to 9 am.</li>
+<li>Pay (Gold + WIS) is added when the shift ends, if you <b>checked in at that hospital</b> on the map during it. That's automatic and gives +25% Gold. Otherwise, add a photo or a witness from the "needs proof" list.</li>
+<li><b>OR at another hospital:</b> Work → add an operation (type, start, end). The hours and points are worked out for you.</li>
+<li><b>Map:</b> pin places such as hospitals, the gym or the music room. Hours you check in there count toward quests linked to that place.</li>
+</ol>
+<p>Duty days also protect your stats from rust and keep your streak.</p>
+</div></details>
+
+<details id="alarms"><summary>⏰ Wake-up alarms on free days</summary><div class="body">
+<ol>
+<li>Life Quest → <span class="pill">More</span> → <b>⏰ Wake alarms</b>.</li>
+<li>Set your wake-up time. Each person in the party sets their own.</li>
+<li>Tap <b>Add these alarms to my iPhone Calendar</b> → open the file → <b>Add All</b>.</li>
+</ol>
+<p>Alarms are only set on free days, never on duty days or the morning you come off duty. After you change your duty schedule, tap the button again.</p>
+<div class="tip">Calendar alerts use your phone's alert sound. Want a louder, real alarm? Ask Claude for the "Clock alarm Shortcut".</div>
+</div></details>
+
+<details id="health"><summary>❤ Steps & sleep from Apple Health (VIT)</summary><div class="body">
+<p>VIT only counts Apple Health data sent by an iPhone Shortcut. You set it up once: Life Quest → <span class="pill">More</span> → <b>❤ Apple Health</b> shows the exact steps and the link to paste. It then runs every morning by itself.</p>
+</div></details>
+
+<details id="rust"><summary>🦀 Rust, streaks and shields</summary><div class="body">
+<ul>
+<li>A stat you haven't trained for 5 days loses 2% of its XP a day, but never below 75% of your best.</li>
+<li>Duty days and "away" days are shields: no rust, and your streak is safe.</li>
+<li>The weekly raid (a 5-minute review) gives a 🧊 streak freeze. Frozen days don't break your streak.</li>
+</ul>
+</div></details>
+
+<h2 id="family-sec">Family</h2>
+
+<details id="family"><summary>👨‍👩‍👧 Family time rewards and the Hearth</summary><div class="body">
+<p>Time with your spouse and child earns <b>CHA and WIS</b>, plus LUK for special moments. Log it in Life Quest → <span class="pill">Train</span> → <b>Family</b>:</p>
+<ul>
+<li>Date with your spouse · quality time with your spouse (per 10 min) · play time with your child (per 10 min)</li>
+<li>Family meal (phones down) · bedtime routine or story · family outing or trip</li>
+<li>Taking a chore off your spouse's plate · being there for your child's milestone · calling or visiting parents or relatives</li>
+</ul>
+<p><b>Proof without breaking the moment:</b> put the phone away. Afterwards, log it and choose 👀 witness, and your spouse taps <b>✓ I confirm</b> on her phone. If she's nearby, she's asked automatically. A family photo works too.</p>
+<ul>
+<li><b>❤ Hearth goal:</b> set your weekly family hours (default 7) in Train → Family. Reach it for a Hearth chest: +30 CHA, +20 WIS, +10 LUK, +50 Gold.</li>
+<li><b>🏠 Homecoming:</b> the first family moment within a day after a duty ends gives +10 CHA, +5 VIT and +5 WIS.</li>
+<li><b>Quests</b> (Quests → Hearth & Home): Hearthkeeper (4 weeks of the goal), Storyteller (30 bedtime stories), phone-free meals, Homecoming ×5, Wayfarer (4 outings), Hero Parent (100 hours of play), Sweetheart (12 dates).</li>
+</ul>
+</div></details>
+
+<h2 id="the8-sec">The 8 & Music Studio</h2>
+
+<details id="the8"><summary>💪 The 8 → Life Quest (STR)</summary><div class="body">
+<ul>
+<li>Finish a workout → <b>Send to Life Quest</b>. Only workouts with real set timing count; sets logged too fast are rejected.</li>
+<li><b>Moving The 8 to the new icon:</b> old The 8 → Settings → <b>Copy transfer code</b>, then new icon → 💪 The 8 → Settings → <b>Paste transfer code</b>.</li>
+</ul>
+</div></details>
+
+<details id="music"><summary>🎵 Music Studio → DEX and the Serene buff</summary><div class="body">
+<ul>
+<li>Open 🎵 Music, pick an exercise, tap <b>Start</b> and play near the phone. Only time the mic actually hears you play counts.</li>
+<li>Finishing sends it to Life Quest: piano, guitar, ukulele and violin give DEX; drums give DEX + AGI; voice gives CHA. Every 10 minutes also gives +1 WIS, because music calms the mind.</li>
+<li><b>🎶 Serene:</b> 15 minutes heard in a day gives +5 WIS, +3 VIT, and <b>+10% DEX & INT XP for 24 hours</b>. Play before suturing or studying.</li>
+<li><b>Unwind after duty:</b> 10+ minutes within a day after a duty gives +10 VIT and +5 WIS.</li>
+<li>90+ scores, mastered exercises and cleared units give bonuses and move the Bard quests forward.</li>
+</ul>
+<p><b>Microphone:</b> tap <b>Allow</b> when asked. Drums: use the kit's speaker, not headphones.</p>
+</div></details>
+
+<details id="music-transfer"><summary>🎼 Bring progress from another Music Studio</summary><div class="body">
+<p>In the Music Studio that has your progress: <span class="pill">Progress</span> → <b>Copy transfer code</b>. Then in 🎵 Music inside Life Quest: Progress → <b>Paste transfer code</b>. Units, scores and tempos are merged, and nothing is lost.</p>
+<div class="warn">The older Music Studio icon (jj-music-studio.netlify.app) doesn't have this button yet. Ask Claude to update it if you want to move its progress.</div>
+</div></details>
+
+<h2 id="faq">Problems & quick answers</h2>
+
+<details><summary>The app looks old after an update</summary><div class="body"><p>Swipe the app away completely and open it again. Do it twice if needed, because the first open downloads the update and the second uses it.</p></div></details>
+<details><summary>Study Hall says "not linked"</summary><div class="body"><p>Open Life Quest once in the same icon, then come back. On a laptop or iPad: Study Hall → <span class="pill">Me</span> → <b>Link</b> → enter a 6-digit code from Life Quest (More → Settings → 📱 Sign in another device).</p></div></details>
+<details><summary>My book stays "waiting" for Claude</summary><div class="body"><p>Claude checks about every hour. The chapters must have uploaded first, so open Study Hall online and check that no "waiting to upload" note remains. Still stuck after 2 hours? Tell Claude in chat.</p></div></details>
+<details><summary>The file picker doesn't show Google Drive</summary><div class="body"><p>Turn Drive on in the Files app: Files → Browse → ••• → Edit → Drive. See <a href="#google-drive" style="color:var(--teal)">this guide</a>.</p></div></details>
+<details><summary>My wife wasn't asked to be a witness</summary><div class="body"><p>Both of you need location sharing on, she must have opened Life Quest in the last 30 minutes, and you need to be within 500 m of each other. Otherwise the request still reaches her, but not as "nearby". She'll see it the next time she opens the app.</p></div></details>
+<details><summary>The microphone doesn't work in Music Studio</summary><div class="body"><p>iPhone Settings → <b>Safari</b> → <b>Microphone</b> → set to <b>Ask</b> or <b>Allow</b>, then reopen the app and tap Allow.</p></div></details>
+<details><summary>New phone, or my data disappeared</summary><div class="body"><p>Your save is backed up to the cloud. Install the icon, choose <b>I already have a hero</b>, and use a code from another device or your <b>Recovery key</b>. Audio files and offline books need to be added again on the new device.</p></div></details>
+<details><summary>Something else</summary><div class="body"><p>Ask Claude in your App Development chat. Describe what you tapped and what you saw, and a screenshot helps.</p></div></details>
+</main>
+<script>
+const q = document.getElementById('q'), all = [...document.querySelectorAll('details')], heads = [...document.querySelectorAll('h2')], none = document.getElementById('none');
+q.addEventListener('input', () => {
+  const t = q.value.trim().toLowerCase(); let n = 0;
+  all.forEach(d => { const hit = !t || d.textContent.toLowerCase().includes(t); d.style.display = hit ? '' : 'none'; if (t && hit) { d.open = true; n++; } if (!t) d.open = false; });
+  heads.forEach(h => { let s = h.nextElementSibling, any = false; while (s && s.tagName !== 'H2') { if (s.tagName === 'DETAILS' && s.style.display !== 'none') any = true; s = s.nextElementSibling; } h.style.display = any ? '' : 'none'; });
+  none.style.display = t && !n ? 'block' : 'none';
+});
+function openHash() { const d = location.hash && document.getElementById(location.hash.slice(1)); if (d && d.tagName === 'DETAILS') { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start' }), 50); } }
+addEventListener('hashchange', openHash); openHash();
+</script>
+</body>
+</html>
