@@ -108,7 +108,7 @@ function importThe8(quiet) {
   for (const [k, t] of Object.entries(s.cal || {})) {
     if (t !== 'duty' && t !== 'away') continue;
     P.shield[k] = t;
-    if (t === 'duty' && k <= dkey() && !P.imported.d['cal' + k] && daysBetween(k, dkey()) <= 40) {
+    if (t === 'duty' && k < dkey() && !(P.duty && P.duty[k]) && !P.imported.d['cal' + k] && daysBetween(k, dkey()) <= 40) {
       P.imported.d['cal' + k] = 1; P.gold += 120; P.goldEarned += 120; got.gold += 120;
       P.log.push({ id: uid('x'), t: new Date(k + 'T08:00').getTime(), a: 'dutyday', n: 'Duty day (from The 8 calendar)', xp: {}, g: 120, src: 'The 8' });
     }
@@ -277,6 +277,7 @@ function autoProgress(q) { // returns [cur, target] or null
 function progress(q) {
   const st = qs(q.id);
   if (st.status === 'done') return 1;
+  if (st.place && st.ph > 0 && !q.boss) return clamp((st.phDone || 0) / st.ph, 0, 1);
   const ap = autoProgress(q); if (ap) return clamp(ap[0] / ap[1], 0, 1);
   if (q.boss) return (st.scores || []).length ? clamp(Math.max(...st.scores) / q.pass, 0, 0.99) : 0;
   if (q.steps && q.steps.length) return q.steps.filter((_, i) => st.steps[i]).length / q.steps.length;
@@ -301,6 +302,10 @@ function checkAuto() {
     if (!q.auto || qs(q.id).status === 'done') continue;
     if (q.line === 'mfm' && !P.lines.mfm) continue;
     const ap = autoProgress(q); if (ap && ap[0] >= ap[1] && reqMet(q)) { complete(q, n > 0); n++; }
+  }
+  for (const q of allQuests()) {
+    const st = qs(q.id); if (st.status === 'done' || q.boss || !(st.place && st.ph > 0)) continue;
+    if ((st.phDone || 0) >= st.ph && reqMet(q)) { complete(q, n > 0); n++; }
   }
   return n;
 }
@@ -361,12 +366,14 @@ function celebrate(kind, title, body, q) {
 
 function render() {
   if (!P) return onboarding();
-  tick(); checkAuto(); checkAch(); save();
+  tick(); initWork(); payWork(); checkAuto(); checkAch(); save();
   document.documentElement.style.setProperty('--hue', P.hue);
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   const v = $('#view');
-  v.innerHTML = ({ hero: viewHero, quests: viewQuests, train: viewTrain, party: viewParty, more: viewMore })[TAB]();
+  v.innerHTML = ({ hero: viewHero, quests: viewQuests, train: viewTrain, work: viewWork, party: viewParty, more: viewMore })[TAB]();
   bindView();
+  if (WK.map) { try { WK.map.remove(); } catch (e) { } WK.map = null; WK.layers = []; }
+  if (TAB === 'work' && WK.sub === 'map') initMap();
 }
 
 /* ---------- avatar ---------- */
@@ -474,7 +481,9 @@ function suggestions(sv) {
   if (!shield) { const m = map[pick]; if (m) out.push({ n: m[1], why: rust.includes(pick) ? `${pick} is ${rustRisk(pick) === 'rusting' ? 'rusting' : 'about to rust'}` : `${pick} is your weakest stat`, stat: pick, xp: m[2], act: m[0] === 'the8' ? 'open8' : 'log', data: `data-a="${m[0]}"`, done: m[0] === 'the8' ? P.log.some(x => x.src === 'The 8' && x.a === 'the8' && dkey(new Date(x.t)) === today) : did(m[0]) }); }
   if (P.world === 'jj' && !shield) out.push({ n: 'One instrument, 10 minutes', why: 'Bard · DEX', stat: 'DEX', xp: 6, act: 'log', data: 'data-a="piano"', done: ['piano', 'guitar', 'uke', 'drums', 'violin', 'voice'].some(did) });
   out.push({ n: shield ? 'Sleep 7+ hours after duty' : 'Sleep 7+ hours', why: 'VIT · auto from The 8', stat: 'VIT', xp: 10, act: 'log', data: 'data-a="sleep"', done: did('sleep') });
-  if (shield) out.unshift({ n: 'Duty day — log it for Gold', why: 'Duty shield is on: no rust, streak safe', stat: 'LUK', xp: 0, act: 'log', data: 'data-a="duty24"', done: did('duty24') || did('dutyday') });
+  const dt = P.duty && P.duty[today];
+  if (dt) { const hn = placeById(dt.h)?.n || 'hospital', ci = P.checkins.find(c => !c.end && c.place === dt.h) || P.checkins.some(c => c.place === dt.h && dkey(new Date(c.start)) === today); out.unshift({ n: `On duty at ${hn}`, why: ci ? 'Checked in — this shift is verified (+25% Gold)' : 'Check in there to verify the shift: +25% Gold, +5 LUK', stat: 'LUK', xp: dutyReward(dt).g, act: ci ? 'tab' : 'whereami', data: 'data-tab="work"', done: !!ci }); }
+  else if (shield) out.unshift({ n: 'Away / duty day', why: 'Shield is on: no rust, streak safe', stat: 'LUK', xp: 0, act: 'tab', data: 'data-tab="work"', done: true });
   out.push({ n: 'Journal: one line about today', why: 'WIS', stat: 'WIS', xp: 8, act: 'journal', done: did('journal') });
   return out;
 }
@@ -505,7 +514,7 @@ function questRow(q, sv) {
   const st = qs(q.id), p = progress(q), locked = !reqMet(q, sv), done = st.status === 'done';
   return `<button class="qrow ${done ? 'done' : ''} ${locked ? 'locked' : ''}" data-act="quest" data-q="${q.id}">
     <span class="qic">${done ? '✓' : q.boss ? '👹' : locked ? '🔒' : q.gate ? '⛩' : '◆'}</span>
-    <span class="qt"><b>${esc(q.t)}</b><span class="tiny muted">${q.due ? monthName(st.due || q.due) : ''}${q.auto ? ' · auto-tracked' : ''}</span>${locked ? reqChips(q, sv) : ''}
+    <span class="qt"><b>${esc(q.t)}</b><span class="tiny muted">${q.due ? monthName(st.due || q.due) : ''}${q.auto ? ' · auto-tracked' : ''}${st.place ? ` · 📍 ${esc(placeById(st.place)?.n || '')}${st.ph ? ` ${fmt((st.phDone || 0) * 10) / 10}/${st.ph} h` : ''}` : ''}</span>${locked ? reqChips(q, sv) : ''}
       <span class="pbar thin"><i style="width:${p * 100}%"></i></span></span></button>`;
 }
 function questSheet(id) {
@@ -520,6 +529,8 @@ function questSheet(id) {
     ${ap ? `<p class="small">Progress: <b>${fmt(ap[0])} / ${fmt(ap[1])}</b> <span class="tiny muted">(tracked automatically)</span></p><div class="pbar"><i style="width:${clamp(ap[0] / ap[1], 0, 1) * 100}%"></i></div>` : ''}
     ${(q.steps || []).length ? `<div class="steps">${q.steps.map((s, i) => `<label class="step"><input type="checkbox" data-act="step" data-q="${id}" data-i="${i}" ${st.steps[i] ? 'checked' : ''} ${done ? 'disabled' : ''}> <span>${esc(s)}</span></label>`).join('')}</div>` : ''}
     ${q.boss ? bossBox(q, st, locked) : ''}
+    ${!q.boss ? `<div class="qplace"><label class="small">📍 Place for this quest<select data-act="qplace" data-q="${id}"><option value="">None</option>${(P.places || []).map(p => `<option value="${p.id}" ${st.place === p.id ? 'selected' : ''}>${esc(p.n)}</option>`).join('')}</select></label>
+      ${st.place ? `<label class="small">Hours there to finish the quest (0 = just track) <input type="number" min="0" step="0.5" data-act="qph" data-q="${id}" value="${st.ph || 0}"></label><p class="small">Logged here: <b>${fmt((st.phDone || 0) * 10) / 10} h</b>. Each hour checked in also gives +5 ${lines().find(l => l.id === q.line)?.stat || 'WIS'}.</p><button class="btn ghost small" data-act="checkin" data-p="${st.place}">Check in there now</button>` : `<p class="tiny muted">Pin this quest to a place on the map. Hours you check in there count toward it.</p><button class="btn ghost small" data-act="qnewplace" data-q="${id}">+ New place on the map</button>`}</div>` : ''}
     <label class="small">Target month <input type="month" value="${st.due || q.due || ''}" data-act="due" data-q="${id}"></label>
     <label class="small">Notes<textarea data-act="qnote" data-q="${id}" rows="3" placeholder="What you found out, dates, contacts…">${esc(st.notes)}</textarea></label>
     <div class="row">
@@ -663,6 +674,342 @@ function leaderboard() {
   const rows = Object.values(DB.players).map(p => ({ n: p.name, x: weekXp(p) })).concat(cm, DB.cards.map(c => ({ n: c.name + ' (card)', x: c.wk || 0 }))).sort((a, b) => b.x - a.x);
   return rows.map((r, i) => `<div class="feed"><b>${['🥇', '🥈', '🥉'][i] || i + 1}</b><span>${esc(r.n)}</span><b>${fmt(r.x)} XP</b></div>`).join('');
 }
+
+/* ---------- WORK: duty schedule, OR log, places + location check-ins ---------- */
+const PLACE_TYPES = {
+  hospital: { n: 'Hospital', ic: '🏥', stat: 'WIS', xph: 0, gph: 0, r: 150 },
+  study: { n: 'Study spot / library', ic: '📚', stat: 'INT', xph: 10, gph: 0, r: 80 },
+  gym: { n: 'Gym / training rig', ic: '🏋', stat: 'STR', xph: 12, gph: 0, r: 80 },
+  sport: { n: 'Court / field / track', ic: '🏃', stat: 'AGI', xph: 12, gph: 0, r: 120 },
+  music: { n: 'Music room / studio', ic: '🎹', stat: 'DEX', xph: 10, gph: 0, r: 60 },
+  family: { n: 'Family place / outing', ic: '👨‍👩‍👧', stat: 'CHA', xph: 8, gph: 0, r: 150 },
+  clinic: { n: 'Clinic (paid work)', ic: '🩺', stat: 'CHA', xph: 3, gph: 8, r: 80 },
+  other: { n: 'Other', ic: '📍', stat: 'WIS', xph: 4, gph: 0, r: 100 },
+};
+const SHIFTS = {
+  '24': { n: '24-hour duty', s: '08:00', hrs: 24 },
+  day: { n: 'Day shift', s: '08:00', hrs: 9 },
+  night: { n: 'Night shift', s: '17:00', hrs: 15 },
+  oncall: { n: 'On call from home', s: '08:00', hrs: 24, gm: 0.4 },
+  custom: { n: 'Custom hours', s: '08:00', hrs: 12 },
+};
+const DUTY_GPH = 6; // Gold per duty hour (24 h = 144 G)
+const OPS = [
+  ['Cesarean section (primary)', 'major'], ['Cesarean section (repeat)', 'major'], ['CS + BTL', 'major'], ['Total abdominal hysterectomy (TAH)', 'major'], ['TAH-BSO', 'major'],
+  ['Myomectomy', 'major'], ['Ovarian cystectomy / oophorectomy', 'major'], ['Salpingectomy (ectopic)', 'major'], ['Staging laparotomy / debulking', 'onco'], ['Radical hysterectomy', 'onco'],
+  ['Vaginal hysterectomy', 'major'], ['Colporrhaphy / pelvic floor repair', 'major'], ['Cervical cerclage', 'minor'], ['BTL (interval)', 'minor'], ['D&C / D&E', 'minor'],
+  ['Hysteroscopy', 'minor'], ['LEEP / cone biopsy', 'minor'], ['Perineal repair', 'minor'], ['Diagnostic laparoscopy', 'lap'], ['Laparoscopic cystectomy', 'lap'],
+  ['Laparoscopic salpingectomy', 'lap'], ['Total laparoscopic hysterectomy (TLH)', 'lap'], ['LAVH', 'lap'], ['Other', 'major'],
+];
+// points per hour of operating, by category
+const OP_RATE = { major: { DEX: 12, WIS: 3, g: 40 }, minor: { DEX: 10, WIS: 2, g: 30 }, lap: { DEX: 15, AGI: 2, WIS: 3, g: 45 }, onco: { DEX: 14, INT: 4, WIS: 4, g: 50 } };
+const WK = { ym: dkey().slice(0, 7), sel: null, pos: null, map: null, pick: null, sub: 'duty' };
+function initWork() {
+  P.places = P.places || (P.world === 'jj' ? [
+    { id: 'gmph', n: 'Garcia Memorial Provincial Hospital', type: 'hospital', r: 150 },
+    { id: 'ace', n: 'ACE Medical Center Bohol', type: 'hospital', r: 150 },
+  ] : []);
+  P.duty = P.duty || {}; P.ops = P.ops || []; P.checkins = P.checkins || [];
+}
+const placeById = id => (P.places || []).find(p => p.id === id);
+const hospitals = () => P.places.filter(p => p.type === 'hospital');
+const HCOL = ['#3e9bff', '#e5484d', '#46c46b', '#d65db1', '#f08c2e', '#2fd3c0', '#9d7bff', '#f2c94c'];
+const hColor = id => HCOL[Math.max(0, hospitals().findIndex(h => h.id === id)) % HCOL.length];
+const short = n => { const w = (n || '').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); if (!w.length) return '?'; if (/^[A-Z0-9]{2,5}$/.test(w[0])) return w[0]; return w.filter(x => !/^(of|the|de|and)$/i.test(x)).map(x => x[0].toUpperCase()).join('').slice(0, 5); };
+const at = (k, hm) => new Date(k + 'T' + (hm || '00:00') + ':00').getTime();
+function dutySpan(k, e) { const s = at(k, e.s); return [s, s + e.hrs * 3.6e6]; }
+function opSpan(o) { const s = at(o.d, o.s); let e = at(o.d, o.e); if (e <= s) e += 864e5; return [s, e]; }
+const hrsOf = (s, e) => { if (!s || !e) return 0; let a = at('2000-01-01', s), b = at('2000-01-01', e); if (b <= a) b += 864e5; return Math.round((b - a) / 36e5 * 100) / 100; };
+function verifiedAt(placeId, s, e) {
+  const need = Math.min(3.6e6, (e - s) * 0.25);
+  return P.checkins.some(c => c.place === placeId && Math.min(e, c.end || c.last || Date.now()) - Math.max(s, c.start) >= need);
+}
+function opReward(o) { const r = OP_RATE[(OPS.find(x => x[0] === o.type) || [0, 'major'])[1]] || OP_RATE.major; const xp = {}; for (const [k, v] of Object.entries(r)) if (k !== 'g') xp[k] = Math.round(v * o.hrs); return { xp, g: Math.round(r.g * o.hrs) }; }
+function dutyReward(e) { const sh = SHIFTS[e.sh] || SHIFTS.custom; return { xp: { WIS: Math.round(e.hrs * 0.5) }, g: Math.round(e.hrs * DUTY_GPH * (sh.gm || 1)) }; }
+/* pay finished shifts and operations (verified by a check-in at the same hospital → +25% Gold, +5 LUK) */
+function payWork() {
+  initWork(); const now = Date.now(); let n = 0;
+  const active = P.checkins.find(c => !c.end);
+  for (const [k, e] of Object.entries(P.duty)) {
+    if (e.paid) continue; const [s, end] = dutySpan(k, e); if (end > now) continue;
+    if (active && active.place === e.h && active.start < end) continue; // wait for check-out
+    const r = dutyReward(e), v = e.h && verifiedAt(e.h, s, end); if (v) { r.g = Math.round(r.g * 1.25); r.xp.LUK = 5; }
+    e.paid = 1; e.ver = v ? 1 : 0; n++;
+    gain(r.xp, { a: 'duty', n: `${(SHIFTS[e.sh] || SHIFTS.custom).n} · ${placeById(e.h)?.n || 'Hospital'} · ${e.hrs} h${v ? ' ✓ verified' : ''}`, g: r.g, day: k, t: end }, { nocap: true, silent: n > 1 });
+  }
+  for (const o of P.ops) {
+    if (o.paid) continue; const [s, end] = opSpan(o); if (end > now) continue;
+    const r = opReward(o), v = o.h && verifiedAt(o.h, s, end); if (v) { r.g = Math.round(r.g * 1.25); r.xp.LUK = 5; }
+    o.paid = 1; o.ver = v ? 1 : 0; n++;
+    gain(r.xp, { a: 'op', opid: o.id, n: `OR: ${o.type} · ${placeById(o.h)?.n || ''} · ${o.hrs} h${v ? ' ✓' : ''}`, g: r.g, day: o.d, t: end }, { nocap: true, silent: n > 1 });
+  }
+  // duty days shield stats from rust
+  for (const k of Object.keys(P.duty)) P.shield[k] = P.shield[k] || 'duty';
+  return n;
+}
+/* mirror duty days into The 8's calendar so its recovery rules follow the same schedule */
+function syncThe8Cal(k, on) {
+  if (!P.linkThe8) return; const s = the8(); if (!s) return;
+  s.cal = s.cal || {}; if (on) s.cal[k] = 'duty'; else if (s.cal[k] === 'duty') delete s.cal[k];
+  s.updatedAt = Date.now(); P.imported.d['cal' + k] = 1;
+  try { localStorage.setItem(T8, JSON.stringify(s)); } catch (e) { }
+}
+
+/* geolocation */
+function getPos() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error('This phone does not share location'));
+    navigator.geolocation.getCurrentPosition(p => { WK.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), t: Date.now() }; res(WK.pos); },
+      e => rej(new Error(e.code === 1 ? 'Location permission is off — allow it in Settings → Privacy → Location Services → Safari Websites' : 'Could not get your location')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+  });
+}
+function distM(a, b) { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function placeAt(pos) {
+  let best = null;
+  for (const p of P.places) if (p.lat != null) { const d = distM(pos, p); if (d <= (p.r || 100) + Math.min(pos.acc || 0, 100) && (!best || d < best.d)) best = { p, d }; }
+  return best;
+}
+async function whereAmI() {
+  toast('Finding your location…');
+  try {
+    const pos = await getPos(), hit = placeAt(pos), act = P.checkins.find(c => !c.end);
+    if (WK.map) { WK.map.setView([pos.lat, pos.lng], 16); drawMap(); }
+    sheet(`<h2>📍 You are here</h2><p class="small">±${pos.acc} m · ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}</p>
+      ${act ? `<p class="small">Checked in at <b>${esc(placeById(act.place)?.n)}</b> since ${new Date(act.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
+      ${hit ? `<p class="small">You’re at <b>${PLACE_TYPES[hit.p.type]?.ic || '📍'} ${esc(hit.p.n)}</b> (${Math.round(hit.d)} m from its pin).</p>
+         ${act && act.place === hit.p.id ? `<button class="btn" data-act="checkout">Check out</button>` : `<button class="btn" data-act="checkin" data-p="${hit.p.id}">Check in here</button>`}`
+        : `<p class="small muted">You’re not at a saved place.</p><button class="btn" data-act="newplace" data-here="1">Save this spot as a place</button>${act ? '<button class="btn ghost" data-act="checkout">Check out</button>' : ''}`}
+      ${pos.acc > 150 ? `<p class="tiny warn">Location is rough (±${pos.acc} m). Step outside or turn on Wi-Fi for a better fix.</p>` : ''}`);
+  } catch (e) { toast(esc(e.message)); }
+}
+async function checkIn(pid) {
+  const pl = placeById(pid); if (!pl) return;
+  try {
+    const pos = await getPos(); const d = pl.lat != null ? distM(pos, pl) : Infinity;
+    if (d > (pl.r || 100) + Math.min(pos.acc, 100)) return toast(`You’re ${d === Infinity ? 'not near it — this place has no pin yet' : Math.round(d) + ' m away'}. Check-in needs you to be there.`);
+    const open = P.checkins.find(c => !c.end); if (open) await checkOut(true);
+    P.checkins.push({ id: uid('c'), place: pid, start: Date.now(), last: Date.now(), lat: pos.lat, lng: pos.lng });
+    save(); closeSheet(); render(); say('quest_accept'); toast(`Checked in at ${esc(pl.n)}. Keep Life Quest open now and then — it re-checks your location.`);
+  } catch (e) { toast(esc(e.message)); }
+}
+async function checkOut(quiet, outside) {
+  const c = P.checkins.find(x => !x.end); if (!c) return;
+  const pl = placeById(c.place);
+  let end = c.last;
+  if (!outside) { try { const pos = await getPos(); const d = distM(pos, pl); if (d <= (pl.r || 100) + Math.min(pos.acc, 100)) end = Date.now(); } catch (e) { } }
+  c.end = end; c.hrs = Math.round(clamp((end - c.start) / 3.6e6, 0, 26) * 100) / 100;
+  // place reward
+  const t = PLACE_TYPES[pl.type] || PLACE_TYPES.other, stat = pl.stat || t.stat, xph = pl.xph != null ? pl.xph : t.xph, gph = pl.gph != null ? pl.gph : t.gph;
+  const xp = xph ? { [stat]: Math.round(xph * c.hrs) } : {}, g = Math.round((gph || 0) * c.hrs);
+  // place-linked quests collect the hours
+  const linked = allQuests().filter(q => qs(q.id).place === c.place && qs(q.id).status !== 'done');
+  linked.forEach(q => { const st = qs(q.id); st.phDone = Math.round(((st.phDone || 0) + c.hrs) * 100) / 100; if (q.boss) return; xp[lines().find(l => l.id === q.line)?.stat || 'WIS'] = (xp[lines().find(l => l.id === q.line)?.stat || 'WIS'] || 0) + Math.round(5 * c.hrs); });
+  gain(xp, { a: 'place', n: `📍 ${pl.n} · ${c.hrs} h${end === c.last && end !== c.end ? '' : ''}`, g, place: pl.id, hrs: c.hrs });
+  save(); if (!quiet) { closeSheet(); render(); toast(`Checked out of ${esc(pl.n)} — ${c.hrs} h${Object.keys(xp).length || g ? ': ' + Object.entries(xp).map(([s, v]) => `+${v} ${s}`).join(' ') + (g ? ` +${g} G` : '') : ''}${linked.length ? ` · ${c.hrs} h toward ${linked.length} quest${linked.length > 1 ? 's' : ''}` : ''}`); }
+}
+/* while a check-in is open and the app is visible, re-check every 5 minutes; leaving the area checks you out at the last time you were seen there */
+async function watchCheckin() {
+  const c = P && P.checkins && P.checkins.find(x => !x.end); if (!c || document.hidden) return;
+  if (Date.now() - c.start > 26 * 3.6e6) { await checkOut(false, true); return; }
+  try { const pos = await getPos(), pl = placeById(c.place), d = distM(pos, pl); if (d <= (pl.r || 100) + Math.min(pos.acc, 100)) { c.last = Date.now(); save(); } else if (d > (pl.r || 100) + 300) { await checkOut(false, true); toast(`You left ${esc(pl.n)} — checked out automatically`); } } catch (e) { }
+}
+
+function viewWork() {
+  initWork(); const sub = WK.sub, act = P.checkins.find(c => !c.end);
+  const tabs = `<div class="seg">${[['duty', '🗓 Duty'], ['or', '🔪 OR'], ['map', '🗺 Map']].map(([k, n]) => `<button class="${sub === k ? 'on' : ''}" data-act="wsub" data-s="${k}">${n}</button>`).join('')}</div>`;
+  const banner = act ? `<section class="card checkin-on"><b>📍 Checked in: ${esc(placeById(act.place)?.n)}</b><span class="tiny muted">since ${new Date(act.start).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${((Date.now() - act.start) / 3.6e6).toFixed(1)} h · last seen there ${new Date(act.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><div class="row"><button class="btn small" data-act="checkout">Check out</button><button class="btn ghost small" data-act="whereami">Re-check location</button></div></section>` : '';
+  return banner + tabs + (sub === 'duty' ? viewDuty() : sub === 'or' ? viewOR() : viewMap());
+}
+function viewDuty() {
+  const [y, m] = WK.ym.split('-').map(Number), first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const cells = []; for (let i = 0; i < lead; i++) cells.push('<span></span>');
+  for (let d = 1; d <= days; d++) {
+    const k = `${y}-${pad(m)}-${pad(d)}`, e = P.duty[k], sel = WK.sel && WK.sel.has(k);
+    cells.push(`<button class="cal ${k === dkey() ? 'today' : ''} ${sel ? 'sel' : ''} ${e ? 'duty' : ''}" data-act="calday" data-k="${k}" style="${e ? `--hc:${hColor(e.h)}` : ''}"><b>${d}</b>${e ? `<i>${esc(short(placeById(e.h)?.n))}</i><small>${e.sh === '24' ? '24h' : e.sh === 'oncall' ? 'call' : e.hrs + 'h'}${e.paid ? (e.ver ? ' ✓' : ' •') : ''}</small>` : ''}</button>`);
+  }
+  const mine = Object.entries(P.duty).filter(([k]) => k.startsWith(WK.ym));
+  const hrs = mine.reduce((a, [, e]) => a + e.hrs, 0), gold = mine.reduce((a, [, e]) => a + dutyReward(e).g, 0), earned = P.log.filter(x => x.a === 'duty' && dkey(new Date(x.t)).startsWith(WK.ym)).reduce((a, x) => a + (x.g || 0), 0);
+  const byH = {}; mine.forEach(([, e]) => { byH[e.h] = byH[e.h] || { d: 0, h: 0 }; byH[e.h].d++; byH[e.h].h += e.hrs; });
+  return `<section class="card"><div class="mhead"><button class="x" data-act="mon" data-d="-1">‹</button><h2>${seasonName(new Date(y, m - 1, 15))}</h2><button class="x" data-act="mon" data-d="1">›</button></div>
+    <div class="calgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
+    <div class="row">${WK.sel ? `<button class="btn small" data-act="selset" ${WK.sel.size ? '' : 'disabled'}>Set ${WK.sel.size} day${WK.sel.size === 1 ? '' : 's'}…</button><button class="btn ghost small" data-act="selclear" ${WK.sel.size ? '' : 'disabled'}>Clear them</button><button class="btn ghost small" data-act="seloff">Done</button>` : `<button class="btn small" data-act="selon">Select several days</button>`}</div>
+    <p class="tiny muted">Tap a day to set the hospital and shift. ✓ = verified by a check-in there (+25% Gold, +5 LUK) · • = paid. Duty days also shield your stats from rust${P.linkThe8 ? ' and are copied to The 8’s calendar' : ''}.</p></section>
+  <section class="card"><h2>This month</h2><p class="small"><b>${mine.length}</b> duty days · <b>${fmt(hrs)}</b> h · ${fmt(earned)} of ${fmt(gold)} Gold paid so far</p>
+    ${Object.entries(byH).map(([h, v]) => `<div class="feed"><span class="dot" style="background:${hColor(h)}"></span><span>${esc(placeById(h)?.n || 'No hospital set')}</span><b>${v.d} d · ${fmt(v.h)} h</b></div>`).join('')}
+    <p class="tiny muted">Pay: ${DUTY_GPH} Gold per duty hour (24 h = ${24 * DUTY_GPH} G) + ½ WIS per hour, paid when the shift ends. On-call from home pays 40%.</p></section>
+  <section class="card"><h2>🏥 Hospitals</h2>${hospitals().map(h => `<button class="act" data-act="place" data-p="${h.id}"><span><span class="dot" style="background:${hColor(h.id)}"></span> ${esc(h.n)}</span><span class="tiny muted">${h.lat != null ? '📍 pinned' : 'no map pin yet'}</span></button>`).join('')}
+    <button class="btn ghost small" data-act="newplace" data-type="hospital">+ Add a hospital</button></section>`;
+}
+function daySheet(keys) {
+  const one = keys.length === 1, e = one ? P.duty[keys[0]] : null, sh = e ? e.sh : '24', hs = hospitals();
+  sheet(`<h2>${one ? new Date(keys[0] + 'T12:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' }) : keys.length + ' days'}</h2>
+   ${hs.length ? '' : '<p class="small warn">Add a hospital first (Work → Duty → Hospitals).</p>'}
+   <label class="small">Hospital<select id="dt-h">${hs.map(h => `<option value="${h.id}" ${e && e.h === h.id ? 'selected' : ''}>${esc(h.n)}</option>`).join('')}</select></label>
+   <label class="small">Shift<select id="dt-sh" data-act="shiftpick">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${sh === k ? 'selected' : ''}>${v.n}</option>`).join('')}</select></label>
+   <div class="grid2"><label class="small">Starts<input type="time" id="dt-s" value="${e ? e.s : SHIFTS[sh].s}"></label><label class="small">Hours<input type="number" id="dt-hrs" step="0.5" min="1" max="96" value="${e ? e.hrs : SHIFTS[sh].hrs}"></label></div>
+   <label class="small">Note<input id="dt-note" value="${esc(e ? e.note || '' : '')}" placeholder="e.g. OB admitting, ward"></label>
+   <p class="tiny muted" id="dt-prev"></p>
+   <button class="btn" data-act="dutysave" data-k="${keys.join(',')}" ${hs.length ? '' : 'disabled'}>Save</button>${e || !one ? `<button class="btn ghost danger" data-act="dutydel" data-k="${keys.join(',')}">Remove duty</button>` : ''}
+   ${e && e.paid ? '<p class="tiny muted">Already paid — changing it re-pays the difference.</p>' : ''}`);
+  const prev = () => { const h = +$('#dt-hrs').value || 0, g = Math.round(h * DUTY_GPH * (SHIFTS[$('#dt-sh').value].gm || 1)); $('#dt-prev').textContent = `= ${h} h → ${g} Gold + ${Math.round(h * 0.5)} WIS (+25% if you check in there)`; };
+  $('#dt-hrs').oninput = prev; $('#dt-sh').onchange = () => { const v = SHIFTS[$('#dt-sh').value]; $('#dt-s').value = v.s; $('#dt-hrs').value = v.hrs; prev(); }; prev();
+}
+function saveDuty(keys) {
+  const h = $('#dt-h').value, sh = $('#dt-sh').value, s = $('#dt-s').value || '08:00', hrs = clamp(+$('#dt-hrs').value || 24, 0.5, 96), note = $('#dt-note').value;
+  for (const k of keys) { const old = P.duty[k]; if (old && old.paid) unpay('duty', k); P.duty[k] = { h, sh, s, hrs, note }; P.shield[k] = 'duty'; syncThe8Cal(k, true); }
+  WK.sel = null; closeSheet(); save(); render(); toast(`Saved ${keys.length} duty day${keys.length > 1 ? 's' : ''}`);
+}
+function unpay(kind, key) { // reverse an earlier payment when an entry is edited or removed
+  const L = P.log.filter(x => x.a === kind && (kind === 'duty' ? x.day === key || dkey(new Date(x.t)) === key : x.opid === key));
+  const x = kind === 'duty' ? P.log.slice().reverse().find(l => l.a === 'duty' && l.day === key) : P.log.find(l => l.a === 'op' && l.opid === key);
+  if (!x) return; for (const [s, v] of Object.entries(x.xp || {})) P.xp[s] = Math.max(0, P.xp[s] - v); if (x.g) { P.gold -= x.g; P.goldEarned -= x.g; } P.log = P.log.filter(l => l !== x);
+}
+function viewOR() {
+  const mine = P.ops.filter(o => o.d.startsWith(WK.ym)).sort((a, b) => a.d + a.s < b.d + b.s ? 1 : -1), hrs = mine.reduce((a, o) => a + o.hrs, 0);
+  const byT = {}; mine.forEach(o => { byT[o.type] = (byT[o.type] || 0) + 1; });
+  const up = P.ops.filter(o => opSpan(o)[1] > Date.now()).sort((a, b) => a.d + a.s > b.d + b.s ? 1 : -1);
+  return `<section class="card"><div class="mhead"><button class="x" data-act="mon" data-d="-1">‹</button><h2>OR · ${seasonName(new Date(WK.ym + '-15'))}</h2><button class="x" data-act="mon" data-d="1">›</button></div>
+    <p class="small"><b>${mine.length}</b> operations · <b>${fmt(hrs * 10) / 10}</b> h · ${fmt(mine.reduce((a, o) => a + opReward(o).g, 0))} Gold</p>
+    ${Object.entries(byT).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="chip">${esc(t)} ×${n}</span>`).join('')}
+    <div class="row"><button class="btn" data-act="opnew">+ Add operation</button></div></section>
+  ${up.length ? `<section class="card"><h2>Upcoming</h2>${up.map(opRow).join('')}</section>` : ''}
+  <section class="card"><h2>Log</h2>${mine.filter(o => !up.includes(o)).map(opRow).join('') || '<p class="small muted">No operations this month yet.</p>'}
+   <p class="tiny muted">Per operating hour — major: 12 DEX + 3 WIS + 40 G · minor: 10 DEX + 2 WIS + 30 G · laparoscopic: 15 DEX + 2 AGI + 3 WIS + 45 G · oncologic: 14 DEX + 4 INT + 4 WIS + 50 G. Paid when the end time passes; a check-in at that hospital adds +25% Gold.</p></section>`;
+}
+function opRow(o) { const r = opReward(o); return `<button class="qrow" data-act="opedit" data-id="${o.id}"><span class="qic" style="color:${hColor(o.h)}">🔪</span><span class="qt"><b>${esc(o.type)}</b><span class="tiny muted">${new Date(o.d + 'T12:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · ${o.s}–${o.e} · ${o.hrs} h · ${esc(placeById(o.h)?.n || '')}${o.paid ? (o.ver ? ' · ✓ verified' : ' · paid') : ''}</span></span><span class="tiny">${Object.entries(r.xp).map(([s, v]) => `<b style="color:${ST[s].c}">+${v}${s}</b>`).join(' ')} <b class="gold">+${r.g}G</b></span></button>`; }
+function opSheet(id) {
+  const o = id ? P.ops.find(x => x.id === id) : { d: dkey(), h: (hospitals().find(h => h.id !== 'gmph') || hospitals()[0] || {}).id, type: OPS[0][0], s: '', e: '' };
+  sheet(`<h2>${id ? 'Edit operation' : 'Add operation'}</h2>
+   <label class="small">Date<input type="date" id="op-d" value="${o.d}"></label>
+   <label class="small">Hospital<select id="op-h">${hospitals().map(h => `<option value="${h.id}" ${o.h === h.id ? 'selected' : ''}>${esc(h.n)}</option>`).join('')}</select></label>
+   <label class="small">Operation<select id="op-t">${OPS.map(([n, c]) => `<option ${o.type === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}${o.type && !OPS.find(x => x[0] === o.type) ? `<option selected>${esc(o.type)}</option>` : ''}</select></label>
+   <label class="small" id="op-other-l" style="display:none">Name the operation<input id="op-other" value=""></label>
+   <div class="grid2"><label class="small">Start<input type="time" id="op-s" value="${o.s}"></label><label class="small">End<input type="time" id="op-e" value="${o.e}"></label></div>
+   <div class="opcalc" id="op-calc">Enter start and end</div>
+   <label class="small">Note<input id="op-note" value="${esc(o.note || '')}" placeholder="Role (surgeon/assist), findings, EBL…"></label>
+   <button class="btn" data-act="opsave" data-id="${id || ''}">Save</button>${id ? `<button class="btn ghost danger" data-act="opdel" data-id="${id}">Delete</button>` : ''}`);
+  const calc = () => {
+    const s = $('#op-s').value, e = $('#op-e').value, h = hrsOf(s, e), t = $('#op-t').value; $('#op-other-l').style.display = t === 'Other' ? 'block' : 'none';
+    if (!h) { $('#op-calc').textContent = 'Enter start and end'; return; }
+    const r = opReward({ type: t, hrs: h }), hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+    $('#op-calc').innerHTML = `<b>${hh} h ${mm} min</b>${at('2000-01-01', e) <= at('2000-01-01', s) ? ' <span class="tiny muted">(past midnight)</span>' : ''}<br>${Object.entries(r.xp).map(([k, v]) => `<b style="color:${ST[k].c}">+${v} ${k}</b>`).join(' ')} <b class="gold">+${r.g} G</b> <span class="tiny muted">(+25% G if checked in there)</span>`;
+  };
+  ['#op-s', '#op-e', '#op-t'].forEach(q => $(q).addEventListener('input', calc)); $('#op-t').addEventListener('change', calc); calc();
+}
+function saveOp(id) {
+  const s = $('#op-s').value, e = $('#op-e').value, hrs = hrsOf(s, e); if (!hrs) return toast('Enter start and end times');
+  let type = $('#op-t').value; if (type === 'Other' && $('#op-other').value.trim()) { type = $('#op-other').value.trim(); OPS.splice(OPS.length - 1, 0, [type, 'major']); }
+  const o = id ? P.ops.find(x => x.id === id) : { id: uid('o') };
+  if (id && o.paid) unpay('op', o.id);
+  Object.assign(o, { d: $('#op-d').value, h: $('#op-h').value, type, s, e, hrs, note: $('#op-note').value, paid: 0, ver: 0 });
+  if (!id) P.ops.push(o);
+  closeSheet(); save(); render(); toast(`${type}: ${hrs} h saved`);
+}
+function viewMap() {
+  const act = P.checkins.find(c => !c.end), recent = P.checkins.filter(c => c.end).slice(-8).reverse();
+  return `<section class="card"><div class="row" style="margin:0 0 8px"><button class="btn small" data-act="whereami">📍 Where am I?</button><button class="btn ghost small" data-act="pickmode">${WK.pick ? 'Tap the map…' : '+ Drop a pin'}</button></div>
+    <div class="msearch"><input id="msq" placeholder="Search a place (e.g. Tagbilaran City Hall)"><button class="btn small" data-act="msearch">Search</button></div><div id="msres"></div>
+    <div id="map" class="map"></div><p class="tiny muted">Map © OpenStreetMap contributors © CARTO. Your location is only read when you tap, and while a check-in is open with the app on screen. Phones can’t track a web app in the background, so open Life Quest when you arrive and when you leave.</p></section>
+  <section class="card"><h2>My places</h2>${P.places.map(p => { const t = PLACE_TYPES[p.type] || PLACE_TYPES.other, xph = p.xph != null ? p.xph : t.xph, gph = p.gph != null ? p.gph : t.gph, stat = p.stat || t.stat; const h = P.checkins.filter(c => c.place === p.id && c.end).reduce((a, c) => a + c.hrs, 0); return `<button class="act" data-act="place" data-p="${p.id}"><span>${t.ic} ${esc(p.n)}<span class="tiny muted"> · ${p.lat != null ? 'pinned' : 'no pin'} · ${fmt(h * 10) / 10} h total</span></span><span class="tiny">${xph ? `<b style="color:${ST[stat].c}">+${xph} ${stat}/h</b>` : ''}${gph ? ` <b class="gold">+${gph}G/h</b>` : ''}${!xph && !gph ? '<span class="muted">verifies duty/OR</span>' : ''}</span></button>`; }).join('')}
+    <button class="btn ghost small" data-act="newplace">+ Add a place</button></section>
+  <section class="card"><h2>Check-ins</h2>${recent.map(c => `<div class="feed"><span class="tiny muted">${new Date(c.start).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}</span><span>${esc(placeById(c.place)?.n || '?')}</span><b>${c.hrs} h</b></div>`).join('') || '<p class="small muted">No check-ins yet.</p>'}</section>`;
+}
+function placeSheet(id, preset = {}) {
+  const p = id ? placeById(id) : Object.assign({ n: '', type: preset.type || 'other' }, preset);
+  const t = PLACE_TYPES[p.type] || PLACE_TYPES.other;
+  const linked = id ? allQuests().filter(q => qs(q.id).place === id) : [];
+  sheet(`<h2>${id ? esc(p.n) : 'New place'}</h2>
+   <label class="small">Name<input id="pl-n" value="${esc(p.n)}" placeholder="e.g. Provincial library"></label>
+   <label class="small">Kind<select id="pl-t">${Object.entries(PLACE_TYPES).map(([k, v]) => `<option value="${k}" ${p.type === k ? 'selected' : ''}>${v.ic} ${v.n}</option>`).join('')}</select></label>
+   <div class="grid2"><label class="small">Stat<select id="pl-st">${ORDER.map(s => `<option ${(p.stat || t.stat) === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+   <label class="small">XP per hour<input id="pl-x" type="number" value="${p.xph != null ? p.xph : t.xph}"></label>
+   <label class="small">Gold per hour<input id="pl-g" type="number" value="${p.gph != null ? p.gph : t.gph}"></label>
+   <label class="small">Radius (m)<input id="pl-r" type="number" value="${p.r || t.r}"></label></div>
+   <p class="small">Pin: <b id="pl-pos">${p.lat != null ? `${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}` : 'not set'}</b></p>
+   <div class="row"><button class="btn ghost small" data-act="plhere">Use my current location</button><button class="btn ghost small" data-act="plpick">Pick on the map</button></div>
+   <input type="hidden" id="pl-lat" value="${p.lat != null ? p.lat : ''}"><input type="hidden" id="pl-lng" value="${p.lng != null ? p.lng : ''}">
+   ${p.type === 'hospital' ? '<p class="tiny muted">Hospitals give no XP for just being there — your duty and OR schedule pays. Checking in during a shift or operation verifies it for +25% Gold and +5 LUK.</p>' : ''}
+   ${linked.length ? `<p class="small">Quests here: ${linked.map(q => `<b>${esc(q.t)}</b>`).join(', ')}</p>` : ''}
+   <button class="btn" data-act="plsave" data-id="${id || ''}">Save place</button>${id ? `<button class="btn ghost" data-act="checkin" data-p="${id}">Check in</button><button class="btn ghost danger small" data-act="pldel" data-id="${id}">Delete</button>` : ''}`);
+  $('#pl-t').onchange = () => { const v = PLACE_TYPES[$('#pl-t').value]; $('#pl-st').value = v.stat; $('#pl-x').value = v.xph; $('#pl-g').value = v.gph; $('#pl-r').value = v.r; };
+}
+function savePlace(id) {
+  const n = $('#pl-n').value.trim(); if (!n) return toast('Give the place a name');
+  const p = id ? placeById(id) : { id: uid('pl') };
+  const lat = $('#pl-lat').value, lng = $('#pl-lng').value;
+  Object.assign(p, { n, type: $('#pl-t').value, stat: $('#pl-st').value, xph: +$('#pl-x').value || 0, gph: +$('#pl-g').value || 0, r: clamp(+$('#pl-r').value || 100, 20, 2000), lat: lat === '' ? null : +lat, lng: lng === '' ? null : +lng });
+  if (!id) P.places.push(p);
+  if (!id && WK.qfor) { const q = WK.qfor; WK.qfor = null; qs(q).place = p.id; closeSheet(); save(); TAB = 'quests'; render(); questSheet(q); toast('Place saved and linked to the quest'); return; }
+  closeSheet(); save(); render(); toast('Place saved');
+}
+/* map (Leaflet, loaded on demand from vendor/) */
+let LF = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L); if (LF) return LF;
+  LF = new Promise((res, rej) => { const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'vendor/leaflet/leaflet.css'; document.head.appendChild(c); const s = document.createElement('script'); s.src = 'vendor/leaflet/leaflet.js'; s.onload = () => res(window.L); s.onerror = rej; document.head.appendChild(s); });
+  return LF;
+}
+async function initMap() {
+  const el = $('#map'); if (!el) { WK.map = null; return; }
+  const L = await loadLeaflet(); if (!$('#map')) return;
+  const pinned = P.places.filter(p => p.lat != null), c = WK.pos || pinned[0] || { lat: 9.65, lng: 123.95 };
+  WK.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([c.lat, c.lng], WK.pos || pinned.length ? 14 : 10);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }).addTo(WK.map);
+  WK.map.on('click', ev => { if (!WK.pick) return; WK.pick = null; const ll = ev.latlng; if (WK.pickFor) { const f = WK.pickFor; WK.pickFor = null; placeSheet(f.id, Object.assign({}, f.preset, { lat: ll.lat, lng: ll.lng })); if (f.id) { $('#pl-lat').value = ll.lat; $('#pl-lng').value = ll.lng; $('#pl-pos').textContent = ll.lat.toFixed(5) + ', ' + ll.lng.toFixed(5); } } else placeSheet(null, { lat: ll.lat, lng: ll.lng }); });
+  drawMap();
+  if (pinned.length > 1 && !WK.pos) WK.map.fitBounds(pinned.map(p => [p.lat, p.lng]), { padding: [30, 30], maxZoom: 15 });
+}
+function drawMap() {
+  const L = window.L, m = WK.map; if (!L || !m) return;
+  (WK.layers || []).forEach(l => m.removeLayer(l)); WK.layers = [];
+  const act = P.checkins.find(c => !c.end);
+  for (const p of P.places) if (p.lat != null) {
+    const col = p.type === 'hospital' ? hColor(p.id) : ST[p.stat || (PLACE_TYPES[p.type] || PLACE_TYPES.other).stat].c;
+    WK.layers.push(L.circle([p.lat, p.lng], { radius: p.r || 100, color: col, weight: act && act.place === p.id ? 3 : 1.5, fillOpacity: act && act.place === p.id ? 0.3 : 0.12 }).addTo(m));
+    const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'pin', html: `<span style="border-color:${col}">${(PLACE_TYPES[p.type] || PLACE_TYPES.other).ic}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(m);
+    mk.on('click', () => placeSheet(p.id)); WK.layers.push(mk);
+  }
+  if (WK.pos) { WK.layers.push(L.circle([WK.pos.lat, WK.pos.lng], { radius: WK.pos.acc, color: '#3e9bff', weight: 1, fillOpacity: 0.1 }).addTo(m)); WK.layers.push(L.circleMarker([WK.pos.lat, WK.pos.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#3e9bff', fillOpacity: 1 }).addTo(m)); }
+}
+async function mapSearch() {
+  const q = ($('#msq').value || '').trim(); if (!q) return;
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ph&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': 'en' } }).then(r => r.json());
+    $('#msres').innerHTML = r.length ? r.map(x => `<button class="act" data-act="msgo" data-lat="${x.lat}" data-lng="${x.lon}" data-n="${esc(x.display_name.split(',')[0])}"><span class="small">${esc(x.display_name)}</span></button>`).join('') : '<p class="tiny muted">Nothing found.</p>';
+  } catch (e) { toast('Search needs internet'); }
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || !P) return; const d = el.dataset;
+  switch (d.act) {
+    case 'wsub': WK.sub = d.s; WK.sel = null; render(); break;
+    case 'mon': { const [y, m] = WK.ym.split('-').map(Number), x = new Date(y, m - 1 + +d.d, 1); WK.ym = `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; render(); break; }
+    case 'calday': if (WK.sel) { WK.sel.has(d.k) ? WK.sel.delete(d.k) : WK.sel.add(d.k); render(); } else daySheet([d.k]); break;
+    case 'selon': WK.sel = new Set(); render(); break;
+    case 'seloff': WK.sel = null; render(); break;
+    case 'selset': daySheet([...WK.sel].sort()); break;
+    case 'selclear': for (const k of WK.sel) { if (P.duty[k] && P.duty[k].paid) unpay('duty', k); delete P.duty[k]; if (P.shield[k] === 'duty') delete P.shield[k]; syncThe8Cal(k, false); } WK.sel = null; save(); render(); break;
+    case 'dutysave': saveDuty(d.k.split(',')); break;
+    case 'dutydel': for (const k of d.k.split(',')) { if (P.duty[k] && P.duty[k].paid) unpay('duty', k); delete P.duty[k]; if (P.shield[k] === 'duty') delete P.shield[k]; syncThe8Cal(k, false); } WK.sel = null; closeSheet(); save(); render(); break;
+    case 'opnew': if (!hospitals().length) return toast('Add a hospital first'); opSheet(null); break;
+    case 'opedit': opSheet(d.id); break;
+    case 'opsave': saveOp(d.id); break;
+    case 'opdel': { const o = P.ops.find(x => x.id === d.id); if (o && o.paid) unpay('op', o.id); P.ops = P.ops.filter(x => x.id !== d.id); closeSheet(); save(); render(); break; }
+    case 'whereami': whereAmI(); break;
+    case 'checkin': checkIn(d.p); break;
+    case 'checkout': checkOut(); break;
+    case 'pickmode': WK.pick = !WK.pick; WK.pickFor = null; render(); if (WK.pick) toast('Tap the map where the place is'); break;
+    case 'newplace': if (d.here && WK.pos) placeSheet(null, { lat: WK.pos.lat, lng: WK.pos.lng, type: d.type }); else placeSheet(null, { type: d.type || 'other' }); break;
+    case 'place': placeSheet(d.p); break;
+    case 'plsave': savePlace(d.id); break;
+    case 'pldel': if (confirm('Delete this place?')) { P.places = P.places.filter(p => p.id !== d.id); closeSheet(); save(); render(); } break;
+    case 'plhere': getPos().then(p => { $('#pl-lat').value = p.lat; $('#pl-lng').value = p.lng; $('#pl-pos').textContent = `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} (±${p.acc} m)`; }).catch(er => toast(esc(er.message))); break;
+    case 'plpick': { const id = $('[data-act=plsave]').dataset.id; WK.pickFor = { id: id || null, preset: { n: $('#pl-n').value, type: $('#pl-t').value } }; WK.pick = true; closeSheet(); TAB = 'work'; WK.sub = 'map'; render(); toast('Tap the map where the place is'); break; }
+    case 'msearch': mapSearch(); break;
+    case 'msgo': { const lat = +d.lat, lng = +d.lng; if (WK.map) WK.map.setView([lat, lng], 17); placeSheet(null, { lat, lng, n: d.n }); break; }
+  }
+});
+setInterval(() => { if (P) watchCheckin(); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && P) setTimeout(watchCheckin, 1500); });
 
 /* ---------- MORE ---------- */
 function viewMore() {
@@ -881,6 +1228,7 @@ document.addEventListener('click', e => {
     case 'pleave': if (confirm('Leave the online party? Your cloud backup is deleted too.')) Cloud.rpc('lq_leave', Cloud.auth()).then(() => { P.cloud = null; Cloud.party = null; save(); render(); }); break;
     case 'reckey': navigator.clipboard && navigator.clipboard.writeText(recoveryKey()).catch(() => { }); sheet(`<h2>Recovery key</h2><p class="small">Keep this somewhere safe (e.g. Notes). On a new phone: More → Settings → Restore from cloud, and paste it. Anyone with this key can see your data.</p><textarea rows="4" readonly onclick="this.select()">${recoveryKey()}</textarea>`); break;
     case 'restore': { const k = prompt('Paste your recovery key'); if (!k) return; try { const o = JSON.parse(atob(k.trim().replace(/^LQR1\./, ''))); Cloud.rpc('lq_get_save', { p_member: o.m, p_secret: o.s }).then(r => { if (!r || !r.save || !r.save.player) return toast('No cloud backup found'); if (!confirm('Restore ' + r.save.player.name + ' from ' + new Date(r.at).toLocaleString() + '?')) return; const p = r.save.player; p.cloud = { member: o.m, secret: o.s, code: o.c }; DB.players[p.id] = p; DB.active = p.id; P = p; save(); render(); toast('Restored ' + esc(p.name)); }).catch(er => toast(esc(er.message))); } catch (e) { toast('That key is not valid'); } break; }
+    case 'qnewplace': WK.qfor = d.q; closeSheet(); TAB = 'work'; WK.sub = 'map'; render(); placeSheet(null, { type: 'other' }); break;
     case 'dropcard': DB.cards = DB.cards.filter(c => c.id !== d.id); R(); break;
     case 'buy': { const l = P.loot.find(x => x.id === d.id); if (!l || P.gold < l.p) return; if (!confirm(`Spend ${l.p} Gold on “${l.n}”?`)) return; P.gold -= l.p; P.claimed.push({ n: l.n, p: l.p, t: Date.now() }); R(); say('loot'); celebrate('loot', 'Loot claimed!', `Enjoy: <b>${esc(l.n)}</b>. You earned it.`); break; }
     case 'dropl': P.loot = P.loot.filter(x => x.id !== d.id); R(); break;
@@ -897,7 +1245,12 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target, a = el.dataset.act, d = el.dataset; if (!a) return;
+  if (el._busy) return; el._busy = 1; setTimeout(() => onChange(el, a, d), 0);
+});
+function onChange(el, a, d) {
   if (a === 'due') { qs(d.q).due = el.value; save(); }
+  if (a === 'qplace') { const st = qs(d.q); st.place = el.value || null; if (!st.place) st.ph = 0; save(); questSheet(d.q); }
+  if (a === 'qph') { qs(d.q).ph = Math.max(0, +el.value || 0); save(); render(); questSheet(d.q); }
   if (a === 'qnote') { qs(d.q).notes = el.value; save(); }
   if (a === 'bookch') { const b = P.books.find(x => x.id === d.b), n = clamp(+el.value || 1, 1, 300); b.done = b.done.slice(0, n).concat(Array(Math.max(0, n - b.done.length)).fill(0)); b.ch = n; save(); bookSheet(d.b); }
   if (a === 'meas') { const v = parseFloat(el.value); if (d.k === 'hcm') P.hcm = v || ''; else { const k = dkey(); let r = P.body.find(x => x.d === k); if (!r) P.body.push(r = { d: k }); r[d.k] = v; } save(); render(); }
@@ -905,7 +1258,7 @@ document.addEventListener('change', e => {
   if (a === 'rename') { P.name = el.value.trim() || P.name; save(); render(); }
   if (a === 'hue') { P.hue = +el.value; save(); render(); }
   if (a === 'title') { P.title = el.value; save(); render(); }
-});
+}
 $$('nav button').forEach(b => b.addEventListener('click', () => { TAB = b.dataset.tab; closeSheet(); render(); window.scrollTo(0, 0); }));
 
 /* ---------- training tools ---------- */

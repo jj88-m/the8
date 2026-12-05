@@ -116,3 +116,21 @@ nav button span{font-size:20px;filter:grayscale(1) brightness(.8)}nav button.on{
 @media print{nav,.top,.fortune,.raid,.daily,.link,.btn{display:none!important}body{background:#fff;color:#000}.card{box-shadow:none;border-color:#999;background:#fff;break-inside:avoid}h2{color:#7a5a12}}
 .pq{background:#0f1218;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}.pq.done{border-color:#46c46b66;opacity:.75}
 details summary{cursor:pointer;margin-top:10px}
+/* work */
+.seg{display:flex;background:#0f1218;border:1px solid var(--line);border-radius:12px;padding:3px;margin:0 0 12px}
+.seg button{flex:1;background:none;border:0;color:var(--muted);font:600 14px system-ui;padding:9px;border-radius:9px}.seg button.on{background:#232838;color:var(--gold)}
+.mhead{display:flex;align-items:center;justify-content:space-between}.mhead .x{font-size:26px;color:var(--gold)}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dow{text-align:center;font-size:11px;color:var(--muted);padding:2px 0}
+.cal{min-height:58px;background:#0f1218;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;font:inherit}
+.cal b{font-size:13px}.cal i{font-style:normal;font:700 10px system-ui;color:var(--hc)}.cal small{font-size:9px;color:var(--muted)}
+.cal.duty{background:color-mix(in srgb,var(--hc) 16%,#0f1218);border-color:var(--hc)}
+.cal.today{box-shadow:0 0 0 2px var(--gold) inset}.cal.sel{outline:2px solid #fff;outline-offset:-2px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.opcalc{background:#0f1218;border:1px solid #d4a64a55;border-radius:10px;padding:10px;margin:6px 0;font-size:15px}
+.checkin-on{border-color:#3e9bff88;background:linear-gradient(90deg,#10233d,#141822)}.checkin-on>b{display:block}
+.map{height:320px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:#0a0c11;margin-top:8px}
+.msearch{display:flex;gap:6px}.msearch input{margin:0}.msearch .btn{margin:0}
+.pin span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#12151d;border:2px solid;font-size:15px;box-shadow:0 2px 8px #000a}
+.qplace{border:1px dashed var(--line);border-radius:10px;padding:4px 10px 10px;margin:10px 0}
+nav button{font-size:10px}

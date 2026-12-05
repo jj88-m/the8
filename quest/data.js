@@ -64,8 +64,6 @@ window.GAME = (() => {
     { id: 'journal', cat: 'Wisdom', n: 'Journal reflection', xp: { WIS: 8 } },
     { id: 'plan', cat: 'Wisdom', n: 'Planned tomorrow', xp: { WIS: 4 } },
     // Work → Gold
-    { id: 'duty24', cat: 'Work', n: '24-hour duty', xp: { VIT: 0 }, g: 150, duty: true },
-    { id: 'dutyday', cat: 'Work', n: 'Duty day (part of a multi-day run)', xp: {}, g: 120, duty: true },
     { id: 'clinic', cat: 'Work', n: 'Clinic / OPD day', xp: { CHA: 3 }, g: 60 },
     { id: 'cs', cat: 'Work', n: 'Delivery or CS handled', xp: { DEX: 4 }, g: 15 },
   ];
