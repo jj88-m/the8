@@ -114,3 +114,5 @@ nav button span{font-size:20px;filter:grayscale(1) brightness(.8)}nav button.on{
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 @keyframes fade{from{opacity:0}}@keyframes pulse{50%{transform:scale(1.15);opacity:.8}}
 @media print{nav,.top,.fortune,.raid,.daily,.link,.btn{display:none!important}body{background:#fff;color:#000}.card{box-shadow:none;border-color:#999;background:#fff;break-inside:avoid}h2{color:#7a5a12}}
+.pq{background:#0f1218;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}.pq.done{border-color:#46c46b66;opacity:.75}
+details summary{cursor:pointer;margin-top:10px}

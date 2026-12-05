@@ -34,6 +34,42 @@ function load() {
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Storage full — export a backup'); } }
 
+/* ================= Cloud (Supabase: party sync + backup) =================
+   No accounts: each player gets a member id + secret when they create/join a party. All access goes through
+   SECURITY DEFINER functions that check the secret; tables are closed to the public. */
+const SB = { url: 'https://gjpfazfglzxtajdbceao.supabase.co', key: 'sb_publishable_uCt2uNbvRxOHkz1LSoQnLw_PEK6Ptz5' };
+const Cloud = {
+  party: null, busy: false, lastPush: 0, lastPull: 0, err: '',
+  async rpc(fn, args) {
+    const r = await fetch(`${SB.url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { }
+    if (!r.ok) throw new Error((j && (j.message || j.hint)) || 'Network error ' + r.status);
+    return j;
+  },
+  auth() { return { p_member: P.cloud.member, p_secret: P.cloud.secret }; },
+  async create() { const r = await this.rpc('lq_create_party', { p_name: P.name, p_card: cardOf(P) }); P.cloud = r; save(); await this.pull(true); return r; },
+  async join(code) { const r = await this.rpc('lq_join_party', { p_code: code, p_name: P.name, p_card: cardOf(P) }); P.cloud = r; save(); await this.pull(true); return r; },
+  async push(force) {
+    if (!P || !P.cloud || this.busy) return; if (!force && Date.now() - this.lastPush < 60000) return;
+    this.busy = true;
+    try { const keep = P; await this.rpc('lq_push', Object.assign(this.auth(), { p_card: cardOf(P), p_save: P.settings.backup === false ? null : { v: 1, player: keep } })); this.lastPush = Date.now(); P.cloud.savedAt = Date.now(); this.err = ''; save(); }
+    catch (e) { this.err = e.message; } finally { this.busy = false; }
+  },
+  async pull(force) {
+    if (!P || !P.cloud) return null; if (!force && Date.now() - this.lastPull < 30000) return this.party;
+    try {
+      this.party = await this.rpc('lq_party', this.auth()); this.lastPull = Date.now(); this.err = '';
+      // party quest rewards: each member collects their own once
+      P.partyDone = P.partyDone || {};
+      for (const q of this.party.quests) if (q.completed && !P.partyDone[q.id]) { P.partyDone[q.id] = 1; gain({ CHA: 60, WIS: 20 }, { a: 'pquest', n: 'Party quest: ' + q.title, g: 40 }, { nocap: true }); toast(`🤝 Party quest complete: ${esc(q.title)} (+60 CHA +20 WIS +40 G)`); say('quest_done'); }
+      save();
+    } catch (e) { this.err = e.message; if (/not allowed/.test(e.message)) { P.cloud = null; save(); toast('You are no longer in that party'); } }
+    return this.party;
+  },
+  event(text) { if (P && P.cloud) this.rpc('lq_event', Object.assign(this.auth(), { p_text: text })).catch(() => { }); },
+};
+const recoveryKey = () => 'LQR1.' + btoa(JSON.stringify({ m: P.cloud.member, s: P.cloud.secret, c: P.cloud.code }));
+
 /* ================= The 8 bridge ================= */
 function the8() { try { return JSON.parse(localStorage.getItem(T8) || 'null'); } catch (e) { return null; } }
 let EXD = null; // exercise ladder from The 8 (optional)
@@ -155,7 +191,7 @@ function gain(xp, entry = {}, opts = {}) {
   for (const k of Object.keys(P.daily)) if (daysBetween(k, dkey()) > 3) delete P.daily[k];
   const after = level(), afterStats = stats();
   if (!opts.silent) {
-    if (after > before) celebrate('level', `Level ${after}!`, `You are now a level ${after} ${heroClass(afterStats)}.`);
+    if (after > before) { celebrate('level', `Level ${after}!`, `You are now a level ${after} ${heroClass(afterStats)}.`); Cloud.event(`${P.name} reached level ${after}`); setTimeout(() => Cloud.push(true), 500); }
     else for (const s of ORDER) if (treeTier(s, afterStats[s]) > treeTier(s, beforeStats[s])) { const t = G.TREES[s][treeTier(s, afterStats[s]) - 1]; celebrate('skill', `New title: ${t}`, `${ST[s].n} reached ${afterStats[s]}. +5% ${s} XP from now on.`); break; }
   }
   return rec;
@@ -256,6 +292,7 @@ function complete(q, silent) {
   const luk = statVal('LUK'); let drop = 0;
   if (Math.random() < 0.12 + luk * 0.005) { drop = 20 + Math.floor(Math.random() * 80) + luk; P.gold += drop; P.goldEarned += drop; }
   if (q.title && !P.title) P.title = q.title;
+  Cloud.event(`${P.name} ${q.boss ? 'defeated' : 'completed'}: ${q.t.replace(/^(Gate )?Boss: /, '')}`);
   if (!silent) { celebrate('quest', 'Quest complete!', `${q.t}<br><span class="rw">${rewardTxt(q.reward, q.g)}${drop ? ` · <b class="gold">+${drop} Gold loot drop!</b>` : ''}</span>${q.title ? `<br>Title unlocked: <b>${esc(q.title)}</b>` : ''}`, q); }
 }
 function checkAuto() {
@@ -590,26 +627,40 @@ function saveTest(id) {
 
 /* ---------- PARTY ---------- */
 function viewParty() {
-  const me = P, local = Object.values(DB.players);
-  return `<section class="card"><h2>Party</h2><p class="small muted">Up to 4 heroes. Everyone on this phone can play (switch character below), and you can swap party cards with someone on another phone.</p>
+  const me = P, local = Object.values(DB.players), cp = P.cloud ? Cloud.party : null;
+  if (P.cloud && !cp) Cloud.pull(true).then(() => { if (TAB === 'party') render(); });
+  const online = !P.cloud ? `<section class="card"><h2>🌐 Online party</h2><p class="small">Play together across phones. Start a party and send the code to your spouse — she installs Life Quest on her phone, makes her character, then joins with the code. Stats, levels, party quests and cheers stay in sync.</p>
+      <div class="row"><button class="btn" data-act="pcreate">Start a party</button></div>
+      <div class="row"><input id="pjoin" value="${esc(sessionStorage.getItem('lq.join') || '')}" placeholder="Party code (6 letters)" maxlength="6" style="text-transform:uppercase"><button class="btn ghost" data-act="pjoin">Join</button></div>${Cloud.err ? `<p class="tiny warn">${esc(Cloud.err)}</p>` : ''}</section>`
+    : `<section class="card"><h2>🌐 Party ${esc(P.cloud.code)}</h2>
+      <div class="row"><button class="btn small" data-act="pinvite">Invite (share code)</button><button class="btn ghost small" data-act="prefresh">Refresh</button></div>
+      ${cp ? `<div class="party">${cp.members.map(m => partyCard(m.id === P.cloud.member ? cardOf(P) : Object.assign({ sv: {}, lv: 1, cls: '', hue: 42, streak: 0, quests: 0 }, m.card, { t: new Date(m.at).getTime() }), m.id === P.cloud.member, null, false, m.id)).join('')}</div>` : '<p class="small muted">Loading party…</p>'}
+      ${Cloud.err ? `<p class="tiny warn">Offline or error: ${esc(Cloud.err)}</p>` : ''}</section>
+      <section class="card"><h2>🤝 Shared party quests</h2><p class="tiny muted">Anyone in the party can tick steps. When every step is done, each member gets +60 CHA +20 WIS +40 G.</p>
+      ${cp ? cp.quests.map(q => `<div class="pq ${q.completed ? 'done' : ''}"><b>${q.completed ? '✓ ' : ''}${esc(q.title)}</b>${q.steps.map((s, i) => `<label class="step"><input type="checkbox" data-act="pstep" data-q="${q.id}" data-i="${i}" ${q.done[i] ? 'checked' : ''}> <span>${esc(s)}</span></label>`).join('')}<button class="x small" data-act="pdel" data-q="${q.id}">Remove</button></div>`).join('') || '<p class="small muted">No shared quests yet.</p>' : ''}
+      <button class="btn small" data-act="padd">+ New party quest</button></section>
+      <section class="card"><h2>📣 Party feed</h2>${cp ? cp.events.map(e => `<div class="feed"><span class="tiny muted">${new Date(e.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}</span><span>${esc(e.text)}</span></div>`).join('') : ''}</section>`;
+  return online + `<section class="card"><h2>Heroes on this phone</h2><p class="small muted">Several people can play on one phone — switch character below.</p>
     <div class="party">${local.map(p => partyCard(cardOf(p), p.id === me.id, p.id)).join('')}${DB.cards.map(c => partyCard(c, false, null, true)).join('')}</div>
-    <div class="row"><button class="btn" data-act="newplayer">+ Add a player on this phone</button><button class="btn ghost" data-act="sharecode">Share my party card</button><button class="btn ghost" data-act="importcode">Add a card</button></div>
-    <p class="tiny muted">Live online sync between two phones is coming: it needs a small online database. Until then, party cards are snapshots — send yours again after a big day.</p></section>
-  <section class="card"><h2>Party quests</h2>${allQuests().filter(q => q.line === 'family').map(q => questRow(q, stats())).join('')}</section>
+    <div class="row"><button class="btn" data-act="newplayer">+ Add a player on this phone</button></div>
+    <details class="tiny muted"><summary>Offline party cards (no internet)</summary><div class="row"><button class="btn ghost small" data-act="sharecode">Share my party card</button><button class="btn ghost small" data-act="importcode">Add a card</button></div></details></section>
+  <section class="card"><h2>Hearth & Home quests</h2>${allQuests().filter(q => q.line === 'family').map(q => questRow(q, stats())).join('')}</section>
   <section class="card"><h2>Leaderboard (this week)</h2>${leaderboard()}</section>`;
 }
 function cardOf(p) {
   const keep = P; P = p; const sv = stats(), c = { id: p.id, name: p.name, lv: level(), cls: heroClass(sv), sv, title: p.title || '', hue: p.hue, gold: p.gold, streak: p.streak.cur, quests: allQuests().filter(q => qs(q.id).status === 'done').length, wk: weekXp(p), t: Date.now() }; P = keep; return c;
 }
 function weekXp(p) { const since = new Date(weekKey() + 'T00:00').getTime(); return p.log.filter(x => x.t >= since && x.a !== 'rust').reduce((a, x) => a + Object.values(x.xp || {}).reduce((b, v) => b + Math.max(0, v), 0), 0); }
-function partyCard(c, me, pid, remote) {
+function partyCard(c, me, pid, remote, cid) {
+  c.sv = Object.assign(Object.fromEntries(ORDER.map(k => [k, 0])), c.sv || {});
   return `<div class="pcard ${me ? 'me' : ''}">${avatarSVG(c.sv, c.lv, c.hue, 64)}<div><b>${esc(c.name)}</b>${me ? ' <span class="chip tiny">you</span>' : ''}<div class="tiny">Lv ${c.lv} ${esc(c.cls)}</div><div class="tiny muted">${esc(c.title)}</div>
    <div class="tiny">${ORDER.map(s => `<span style="color:${ST[s].c}">${s} ${c.sv[s]}</span>`).join(' ')}</div>
    <div class="tiny muted">🔥${c.streak} · ✓${c.quests} quests${remote ? ' · card from ' + new Date(c.t).toLocaleDateString() : ''}</div>
-   ${pid && !me ? `<button class="btn small" data-act="switch" data-p="${pid}">Play as ${esc(c.name)}</button>` : ''}${remote ? `<button class="btn ghost small" data-act="dropcard" data-id="${c.id}">Remove</button>` : ''}</div></div>`;
+   ${pid && !me ? `<button class="btn small" data-act="switch" data-p="${pid}">Play as ${esc(c.name)}</button>` : ''}${remote ? `<button class="btn ghost small" data-act="dropcard" data-id="${c.id}">Remove</button>` : ''}${cid && !me ? `<button class="btn ghost small" data-act="cheer" data-n="${esc(c.name)}">🎉 Cheer</button>` : ''}</div></div>`;
 }
 function leaderboard() {
-  const rows = Object.values(DB.players).map(p => ({ n: p.name, x: weekXp(p) })).concat(DB.cards.map(c => ({ n: c.name + ' (card)', x: c.wk || 0 }))).sort((a, b) => b.x - a.x);
+  const seen = new Set(Object.values(DB.players).map(p => p.cloud && p.cloud.member).filter(Boolean)), cm = P.cloud && Cloud.party ? Cloud.party.members.filter(m => !seen.has(m.id)).map(m => ({ n: m.name + ' 🌐', x: (m.card && m.card.wk) || 0 })) : [];
+  const rows = Object.values(DB.players).map(p => ({ n: p.name, x: weekXp(p) })).concat(cm, DB.cards.map(c => ({ n: c.name + ' (card)', x: c.wk || 0 }))).sort((a, b) => b.x - a.x);
   return rows.map((r, i) => `<div class="feed"><b>${['🥇', '🥈', '🥉'][i] || i + 1}</b><span>${esc(r.n)}</span><b>${fmt(r.x)} XP</b></div>`).join('');
 }
 
@@ -635,7 +686,9 @@ function viewMore() {
    <label class="small">Character name <input data-act="rename" value="${esc(P.name)}"></label>
    <label class="small">Colour <input type="range" min="0" max="360" value="${P.hue}" data-act="hue"></label>
    <div class="row"><button class="btn ghost small" data-act="export">Export backup</button><button class="btn ghost small" data-act="import">Import backup</button><button class="btn ghost small" data-act="print">Print character sheet</button></div>
-   <p class="tiny muted">Data lives on this phone. Export a backup now and then.</p></section>
+   <p class="tiny muted">Data lives on this phone${P.cloud ? ' and is backed up to the cloud every few minutes while the app is open' + (P.cloud.savedAt ? ` (last ${new Date(P.cloud.savedAt).toLocaleString()})` : '') : ''}.</p>
+   ${P.cloud ? `<label class="sw"><input type="checkbox" data-act="set" data-k="backup" ${P.settings.backup !== false ? 'checked' : ''}> Cloud backup of my full save</label><div class="row"><button class="btn ghost small" data-act="reckey">Recovery key</button><button class="btn ghost small danger" data-act="pleave">Leave online party</button></div>` : '<p class="tiny muted">Join or start an online party (Party tab) to switch on cloud backup.</p>'}
+   <div class="row"><button class="btn ghost small" data-act="restore">Restore from cloud</button></div></section>
   <section class="card"><h2>How XP works</h2>${howItWorks()}</section>`;
 }
 function titles() { const sv = stats(); const t = []; ORDER.forEach(s => G.TREES[s].forEach((n, i) => { if (sv[s] >= G.TIERS[i]) t.push(n); })); allQuests().forEach(q => { if (q.title && qs(q.id).status === 'done') t.push(q.title); }); return [...new Set(t)]; }
@@ -683,7 +736,7 @@ function obGo(add) {
   if (world === 'jj') { p.custom = []; }
   DB.players[p.id] = p; DB.active = p.id; P = p;
   if (P.linkThe8) { importThe8(true); P.log = P.log.filter(x => true); }
-  save(); TAB = 'hero'; render(); say(add ? 'party_join' : 'welcome');
+  save(); TAB = sessionStorage.getItem('lq.join') ? 'party' : 'hero'; render(); say(add ? 'party_join' : 'welcome');
 }
 
 /* ---------- misc features ---------- */
@@ -814,8 +867,20 @@ document.addEventListener('click', e => {
     case 'obcancel': render(); break;
     case 'switch': DB.active = d.p; P = DB.players[d.p]; TAB = 'hero'; R(); toast('Playing as ' + P.name); break;
     case 'sharecode': shareCode(); break;
-    case 'sharelink': if (navigator.share) navigator.share({ title: 'My Life Quest party card', url: d.u }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(d.u); toast('Link copied'); } break;
+    case 'sharelink': if (navigator.share) navigator.share({ title: 'My Life Quest party card', url: d.u }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(d.u).catch(() => { }); toast('Link copied'); } break;
     case 'importcode': { const c = prompt('Paste the party card link or code'); if (c) { const m = /card=([^&]+)/.exec(c); if (addCard(m ? m[1] : c.trim())) R(); } break; }
+    case 'pcreate': Cloud.create().then(() => { toast('Party created — invite your spouse with the code'); say('party_join'); render(); }).catch(er => { toast('Could not create: ' + esc(er.message)); }); break;
+    case 'pjoin': { const c = ($('#pjoin').value || '').trim().toUpperCase(); if (c.length !== 6) return toast('Enter the 6-letter code'); Cloud.join(c).then(() => { sessionStorage.removeItem('lq.join'); toast('Joined party ' + c); say('party_join'); render(); }).catch(er => toast(esc(er.message))); break; }
+    case 'pinvite': { const u = location.origin + location.pathname + '#join=' + P.cloud.code, t = `Join my Life Quest party! Code: ${P.cloud.code}\n${u}`; if (navigator.share) navigator.share({ title: 'Life Quest party', text: t, url: u }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => { }); toast('Invite copied'); } break; }
+    case 'prefresh': Cloud.push(true); Cloud.pull(true).then(render); break;
+    case 'pstep': Cloud.rpc('lq_step', Object.assign(Cloud.auth(), { p_quest: d.q, p_idx: +d.i, p_val: el.checked })).then(() => Cloud.pull(true)).then(render).catch(er => toast(esc(er.message))); break;
+    case 'pdel': if (confirm('Remove this party quest for everyone?')) Cloud.rpc('lq_del_quest', Object.assign(Cloud.auth(), { p_quest: d.q })).then(() => Cloud.pull(true)).then(render); break;
+    case 'padd': sheet(`<h2>New party quest</h2><label class="small">Name<input id="pq-t" placeholder="e.g. Family beach day"></label><label class="small">Steps (one per line)<textarea id="pq-s" rows="4" placeholder="Pick a date\nPack food\nGo"></textarea></label><button class="btn" data-act="padddo">Create for the party</button>`); break;
+    case 'padddo': { const t = $('#pq-t').value.trim(), st = $('#pq-s').value.split('\n').map(x => x.trim()).filter(Boolean); if (!t) return; Cloud.rpc('lq_add_quest', Object.assign(Cloud.auth(), { p_title: t, p_steps: st.length ? st : ['Done'] })).then(() => Cloud.pull(true)).then(() => { closeSheet(); render(); say('quest_accept'); }).catch(er => toast(esc(er.message))); break; }
+    case 'cheer': Cloud.event(`${P.name} cheered ${d.n} 🎉`); gain({ CHA: 3 }, { a: 'cheer', n: 'Cheered ' + d.n }); toast('Cheer sent! +3 CHA'); Cloud.pull(true).then(render); break;
+    case 'pleave': if (confirm('Leave the online party? Your cloud backup is deleted too.')) Cloud.rpc('lq_leave', Cloud.auth()).then(() => { P.cloud = null; Cloud.party = null; save(); render(); }); break;
+    case 'reckey': navigator.clipboard && navigator.clipboard.writeText(recoveryKey()).catch(() => { }); sheet(`<h2>Recovery key</h2><p class="small">Keep this somewhere safe (e.g. Notes). On a new phone: More → Settings → Restore from cloud, and paste it. Anyone with this key can see your data.</p><textarea rows="4" readonly onclick="this.select()">${recoveryKey()}</textarea>`); break;
+    case 'restore': { const k = prompt('Paste your recovery key'); if (!k) return; try { const o = JSON.parse(atob(k.trim().replace(/^LQR1\./, ''))); Cloud.rpc('lq_get_save', { p_member: o.m, p_secret: o.s }).then(r => { if (!r || !r.save || !r.save.player) return toast('No cloud backup found'); if (!confirm('Restore ' + r.save.player.name + ' from ' + new Date(r.at).toLocaleString() + '?')) return; const p = r.save.player; p.cloud = { member: o.m, secret: o.s, code: o.c }; DB.players[p.id] = p; DB.active = p.id; P = p; save(); render(); toast('Restored ' + esc(p.name)); }).catch(er => toast(esc(er.message))); } catch (e) { toast('That key is not valid'); } break; }
     case 'dropcard': DB.cards = DB.cards.filter(c => c.id !== d.id); R(); break;
     case 'buy': { const l = P.loot.find(x => x.id === d.id); if (!l || P.gold < l.p) return; if (!confirm(`Spend ${l.p} Gold on “${l.n}”?`)) return; P.gold -= l.p; P.claimed.push({ n: l.n, p: l.p, t: Date.now() }); R(); say('loot'); celebrate('loot', 'Loot claimed!', `Enjoy: <b>${esc(l.n)}</b>. You earned it.`); break; }
     case 'dropl': P.loot = P.loot.filter(x => x.id !== d.id); R(); break;
@@ -868,9 +933,14 @@ function cntGo() { CNT.on = true; CNT.n = 0; $('#cnt').textContent = 0; let left
 /* ---------- boot ---------- */
 load();
 if (location.hash.startsWith('#card=')) { const code = location.hash.slice(6); history.replaceState(null, '', location.pathname); if (P) addCard(code); else sessionStorage.setItem('lq.pendingcard', code); }
+if (location.hash.startsWith('#join=')) { sessionStorage.setItem('lq.join', location.hash.slice(6).toUpperCase()); history.replaceState(null, '', location.pathname); TAB = 'party'; }
 if (P) { importThe8(); const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }
+if (P && sessionStorage.getItem('lq.join') && !P.cloud) { TAB = 'party'; }
 render();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && P) { if (importThe8()) {} render(); } });
+{ const j = sessionStorage.getItem('lq.join'); if (j && P && !P.cloud) { const i = $('#pjoin'); if (i) i.value = j; toast('Tap Join to enter party ' + j); } }
+setInterval(() => { if (!document.hidden && P && P.cloud) { Cloud.push(); if (TAB === 'party') Cloud.pull().then(() => render()); } }, 30000);
+if (P && P.cloud) setTimeout(() => { Cloud.push(true); Cloud.pull(true); }, 1500);
+document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); render(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, tick }; // for tests
 })();
