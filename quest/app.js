@@ -110,6 +110,37 @@ function importThe8(quiet) {
   if (!quiet && (got.sessions || got.rejected)) setTimeout(() => toast(`From The 8: ${got.sessions} workout${got.sessions === 1 ? '' : 's'} added${got.rejected ? `, ${got.rejected} not accepted` : ''}`), 600);
   return got.sessions || got.rejected ? got : null;
 }
+/* Study Hall → Life Quest: chapter passes (quiz ≥80% after reading/listening), mock exams, flashcard days */
+const SH_KEY = 'studyhall→lifequest·v1';
+function importStudy(quiet) {
+  if (!P) return null;
+  let box = null; try { box = JSON.parse(localStorage.getItem('lq.study.v1') || 'null'); } catch (e) { }
+  let n = 0; P.imported.sh = P.imported.sh || {}; P.examQ = P.examQ || [];
+  for (const w of (box && box.items) || []) {
+    if (P.imported.sh[w.id]) continue; P.imported.sh[w.id] = 1;
+    const { sig, ...body } = w; if (sig !== fnv(SH_KEY + JSON.stringify(body))) continue;
+    if (w.t < P.created - 864e5) continue;
+    if (w.kind === 'chap') {
+      let b = P.books.find(x => x.sh === w.book) || P.books.find(x => x.n.toLowerCase() === String(w.bookTitle).toLowerCase());
+      if (!b && /sgop/i.test(w.bookTitle)) b = P.books.find(x => x.id === 'sgop');
+      if (!b) { b = { id: 'sh-' + w.book, n: w.bookTitle, ch: w.chapters, done: Array(w.chapters).fill(0) }; P.books.push(b); }
+      b.sh = w.book; if (b.ch < w.chapters) { b.done = b.done.concat(Array(w.chapters - b.ch).fill(0)); b.ch = w.chapters; }
+      b.done[w.idx] = Math.max(b.done[w.idx] || 0, w.pass);
+      const xp = { INT: (w.how === 'read' ? 30 : 20) + (w.score >= 90 ? 5 : 0) };
+      gain(xp, { a: w.how === 'read' ? 'read' : 'listen', n: `${w.bookTitle} — ${w.chTitle} · pass ${w.pass} (${w.score}%)`, t: w.t, proof: 'study' }); n++;
+    } else if (w.kind === 'cards') { gain({ INT: 8, WIS: 2 }, { a: 'cards', n: `Flashcard review · ${w.n} cards`, t: w.t, proof: 'study' }); n++; }
+    else if (w.kind === 'exam') { P.examQ.push({ id: w.id, score: w.score, n: w.n, book: w.bookTitle, t: w.t }); n++; }
+  }
+  if (n && !quiet) setTimeout(() => toast(`📚 From Study Hall: ${n} result${n > 1 ? 's' : ''}`), 700);
+  return n;
+}
+function examSheet() {
+  const e = (P.examQ || [])[0]; if (!e) return closeSheet();
+  const open = allQuests().filter(q => q.boss && qs(q.id).status !== 'done' && (q.line !== 'mfm' || P.lines.mfm));
+  sheet(`<h2>⏱ Mock exam: ${e.score}%</h2><p class="small">${esc(e.book)} · ${e.n} questions · ${new Date(e.t).toLocaleString()}</p><p class="small">Which boss does this attempt attack?</p>
+   ${open.map(q => `<button class="act" data-act="examboss" data-q="${q.id}" ${reqMet(q) ? '' : 'disabled'}><span>👹 ${esc(q.t.replace(/^.*Boss: /, ''))}</span><span class="tiny">${reqMet(q) ? `pass ${q.pass}%` : '🔒 locked'}</span></button>`).join('')}
+   <button class="btn ghost small" data-act="examboss" data-q="">Just practice (no boss)</button>`);
+}
 /* Apple Health via iPhone Shortcut: opens …/quest/#health=steps=9000&sleep=7.2&date=YYYY-MM-DD */
 function importHealth(q) {
   const p = Object.fromEntries(q.split('&').map(x => x.split('=')).map(([k, v]) => [k, decodeURIComponent(v || '')]));
@@ -441,6 +472,7 @@ function viewHero() {
     </div>
   </section>
   ${witnessBanner()}
+  ${(P.examQ || []).length ? `<button class="card witness" data-act="exams"><b>⏱ ${P.examQ.length} mock exam result${P.examQ.length > 1 ? 's' : ''} from Study Hall</b><span class="tiny muted">Latest ${P.examQ[0].score}% — choose the boss it attacks</span></button>` : ''}
   ${new Date().getHours() < 12 || BRIEF ? `<button class="card brief" data-act="brief"><b>${BRIEF ? '⏹ Stop briefing' : P.briefed === t ? '▶ Replay morning briefing' : '▶ Morning briefing'}</b><span class="tiny muted">${P.duty && P.duty[t] ? 'Duty day at ' + esc(placeById(P.duty[t].h)?.n || 'the hospital') : 'Narrated by Heart: duty, rust, streak, bosses'}</span></button>` : ''}
   ${!fortuneDone ? `<button class="card fortune" data-act="fortune"><b>☘ Daily fortune</b><span class="tiny muted">Roll for LUK and a little Gold</span></button>` : ''}
   ${raidDay && !raidDone ? `<button class="card raid" data-act="raid"><b>⚔ Weekly raid is open</b><span class="tiny muted">5-minute review of your week → WIS + LUK</span></button>` : ''}
@@ -586,7 +618,7 @@ function addQuestSheet(line) {
 /* ---------- TRAIN ---------- */
 function viewTrain() {
   const cats = [...new Set(G.ACTIONS.map(a => a.cat))];
-  return `<section class="card"><h2>📚 Library (INT)</h2>${P.books.map(b => {
+  return `<section class="card"><div class="mhead"><h2>📚 Library (INT)</h2><a class="btn small" href="../study/">Open Study Hall</a></div><p class="tiny muted">Chapters count when you pass them in Study Hall (quiz ≥80% after reading or listening).</p>${P.books.map(b => {
       const one = b.done.filter(v => v >= 1).length, two = b.done.filter(v => v >= 2).length;
       return `<button class="book" data-act="book" data-b="${b.id}"><b>${esc(b.n)}</b><span class="tiny muted">1st pass ${one}/${b.ch} · 2nd pass ${two}/${b.ch}</span><span class="pbar thin"><i style="width:${one / Math.max(1, b.ch) * 100}%"></i></span></button>`;
     }).join('')}<button class="btn ghost small" data-act="addbook">+ Add a book or course</button></section>
@@ -1381,6 +1413,8 @@ document.addEventListener('click', e => {
     case 'tour': tourSheet(+d.i); break;
     case 'tourend': P.tour = 1; save(); closeSheet(); render(); break;
     case 'healthhelp': healthSheet(); break;
+    case 'exams': examSheet(); break;
+    case 'examboss': { const e = P.examQ.shift(); if (d.q) { const q = allQuests().find(x => x.id === d.q); closeSheet(); bossResult(q, e.score, 'study'); } else { gain({ INT: 10 }, { a: 'exam', n: `Practice exam ${e.score}% (${e.book})`, proof: 'study' }); } save(); if (P.examQ.length) examSheet(); else render(); break; }
   }
 });
 document.addEventListener('change', e => { const el = e.target; if (el.dataset.act === 'waket' && P) { P.profile.wake = el.value || '05:30'; save(); setTimeout(alarmSheet, 0); } });
@@ -1669,13 +1703,13 @@ load();
 if (location.hash.startsWith('#card=')) { const code = location.hash.slice(6); history.replaceState(null, '', location.pathname); if (P) addCard(code); else sessionStorage.setItem('lq.pendingcard', code); }
 if (location.hash.startsWith('#health=')) { sessionStorage.setItem('lq.health', location.hash.slice(8)); history.replaceState(null, '', location.pathname); }
 if (location.hash.startsWith('#join=')) { sessionStorage.setItem('lq.join', location.hash.slice(6).toUpperCase()); history.replaceState(null, '', location.pathname); TAB = 'party'; }
-if (P) { importThe8(); const hq = sessionStorage.getItem('lq.health'); if (hq) { sessionStorage.removeItem('lq.health'); importHealth(hq); } const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }
+if (P) { importThe8(); importStudy(); const hq = sessionStorage.getItem('lq.health'); if (hq) { sessionStorage.removeItem('lq.health'); importHealth(hq); } const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }
 if (P && sessionStorage.getItem('lq.join') && !P.cloud) { TAB = 'party'; }
 render();
 { const j = sessionStorage.getItem('lq.join'); if (j && P && !P.cloud) { const i = $('#pjoin'); if (i) i.value = j; toast('Tap Join to enter party ' + j); } }
 setInterval(() => { if (!document.hidden && P && P.cloud) { Cloud.push(); if (TAB === 'party') Cloud.pull().then(() => render()); } }, 30000);
 if (P && P.cloud) setTimeout(() => { Cloud.push(true); Cloud.pull(true); }, 1500);
-document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); importStudy(); render(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
-window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
+window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, importStudy: () => importStudy(), tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
 })();
