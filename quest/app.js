@@ -1701,6 +1701,7 @@ function cntGo() { CNT.on = true; CNT.n = 0; $('#cnt').textContent = 0; let left
 /* ---------- boot ---------- */
 load();
 if (location.hash.startsWith('#card=')) { const code = location.hash.slice(6); history.replaceState(null, '', location.pathname); if (P) addCard(code); else sessionStorage.setItem('lq.pendingcard', code); }
+if (location.hash === '#party') { history.replaceState(null, '', location.pathname); TAB = 'party'; }
 if (location.hash.startsWith('#health=')) { sessionStorage.setItem('lq.health', location.hash.slice(8)); history.replaceState(null, '', location.pathname); }
 if (location.hash.startsWith('#join=')) { sessionStorage.setItem('lq.join', location.hash.slice(6).toUpperCase()); history.replaceState(null, '', location.pathname); TAB = 'party'; }
 if (P) { importThe8(); importStudy(); const hq = sessionStorage.getItem('lq.health'); if (hq) { sessionStorage.removeItem('lq.health'); importHealth(hq); } const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }

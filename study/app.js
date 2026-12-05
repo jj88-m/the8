@@ -19,7 +19,8 @@ let S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { S = null; }
   S = Object.assign({ device: null, kv: {}, dirty: {}, queue: [], settings: { theme: 'dark', size: 18, rate: 1, voice: '', auto: true }, books: [], answers: [], lastSync: 0 }, S || {});
-  if (!S.device) S.device = { id: uid('d'), name: guessDevice(), kind: /iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent)) ? 'tablet' : /iPhone|Android/.test(navigator.userAgent) ? 'phone' : 'laptop' };
+  if (!S.device) S.device = { id: uid('d'), name: guessDevice(), kind: /iPhone|Android.*Mobile/.test(navigator.userAgent) ? 'phone' : /iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? 'tablet' : 'laptop' };
+  if (S.device.kind === 'tablet' && /iPhone/.test(navigator.userAgent)) S.device.kind = 'phone';
 }
 function guessDevice() { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (navigator.maxTouchPoints > 1 && /Mac/.test(u)) ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows laptop' : 'This device'; }
 function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('Storage is full'); } }
@@ -523,6 +524,7 @@ const claudeLink = q => 'https://claude.ai/new?q=' + encodeURIComponent(q);
 async function viewMe() {
   const id = ident(), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
   return `<section class="card"><h2>👤 ${esc((id && id.name) || 'Not linked')}</h2><p class="small">${id && id.member ? (id.linked ? '✓ Linked with your recovery key.' : '✓ Linked to Life Quest on this device — verified results go there.') : 'Not linked yet.'}</p>
+   ${id && !id.member && !id.linked ? `<p class="small"><b>On this phone:</b> open Life Quest → <b>Party</b> tab → <b>Start a party</b> (works with just you). Then come back here — it links by itself.</p><a class="btn small" href="../quest/#party">Open Life Quest → Party</a>` : ''}
    ${!(id && id.member) || id.linked ? `<p class="small">On a laptop or iPad: paste the <b>recovery key</b> from Life Quest (iPhone → More → Settings → Recovery key) to use the same library here.</p><div class="row"><input id="linkkey" placeholder="LQR1.…"><button class="btn small" data-act="link">Link</button>${id && id.linked ? '<button class="btn ghost small" data-act="unlink">Unlink</button>' : ''}</div>` : ''}
    <a class="btn ghost small" href="../quest/">Open Life Quest</a></section>
   <section class="card"><h2>📱 This device</h2><label class="small">Name<input data-act="devname" value="${esc(S.device.name)}"></label>
