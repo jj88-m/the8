@@ -37,6 +37,7 @@ async function putCh(b, i, v) { const cur = await getCh(b, i); await dbPut('ch',
 
 /* ---------- identity (Life Quest party) + cloud ---------- */
 function ident() {
+  if (S && S.link && S.link.member) return Object.assign({ linked: 1 }, S.link);
   try { const d = JSON.parse(localStorage.getItem('lifequest.v1') || 'null'); const p = d && d.players[d.active]; return p && p.cloud ? { member: p.cloud.member, secret: p.cloud.secret, name: p.name } : (p ? { name: p.name } : null); } catch (e) { return null; }
 }
 const online = () => navigator.onLine !== false;
@@ -63,7 +64,7 @@ async function sync(quiet) {
     // 2. progress (newer wins, merged on the server) + device registration
     const out = {}; for (const k of Object.keys(S.dirty)) if (S.kv[k]) out[k] = S.kv[k];
     const r = await rpc('sh_sync', { p_data: out, p_device: S.device.id, p_name: S.device.name, p_kind: S.device.kind });
-    S.dirty = {}; for (const [k, v] of Object.entries(r.data || {})) if (!S.kv[k] || (v.u || 0) > (S.kv[k].u || 0)) S.kv[k] = v; S.devices = r.devices;
+    S.dirty = {}; for (const [k, v] of Object.entries(r.data || {})) if (!S.kv[k] || (v.u || 0) > (S.kv[k].u || 0)) S.kv[k] = v; S.devices = r.devices; mergeLQ();
     // 3. books + processed chapters
     const books = await rpc('sh_books', {});
     for (const cb of books) {
@@ -144,7 +145,17 @@ function splitChapters(pages, outline, method, every) {
   }
   const out = []; for (let i = 0; i < N; i += every) out.push({ title: `Pages ${i + 1}–${Math.min(N, i + every)}`, from: i, to: Math.min(N, i + every) - 1 }); return out;
 }
+async function importPack(file) {
+  const j = JSON.parse(await file.text());
+  if (!j || j.format !== 'studyhall-pack' || !Array.isArray(j.chapters)) throw new Error('Not a Study Hall book pack');
+  const id = uid('local-'), chs = j.chapters.map((c, k) => ({ idx: k, title: String(c.title).slice(0, 300), text: String(c.text) })).filter(c => c.text.length > 20);
+  for (const c of chs) await putCh(id, c.idx, { text: c.text, title: c.title });
+  S.books.push({ id, title: j.title, chapters: chs.map(c => ({ idx: c.idx, title: c.title, len: c.text.length, status: 'new' })), added: Date.now(), local: 1, offline: 1 });
+  S.queue.push({ t: 'upload', book: id, process: S.settings.auto }); save(); closeSheet(); render();
+  toast(`Added “${esc(j.title)}” — ${chs.length} chapters`); sync();
+}
 async function importFile(file) {
+  if (/\.json$/i.test(file.name)) { try { return await importPack(file); } catch (e) { return toast(esc(e.message)); } }
   const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
   sheet(`<h2>Reading “${esc(file.name)}”…</h2><div class="pbar"><i id="imp-p" style="width:2%"></i></div><p class="tiny muted" id="imp-t">Opening the file on this device</p>`);
   try {
@@ -211,7 +222,6 @@ async function viewLibrary() {
   return `${!id ? `<section class="card"><h2>Welcome</h2><p class="small">Open Life Quest once on this device and create your character, then come back.</p><a class="btn" href="../quest/">Open Life Quest</a></section>`
     : !id.member ? `<section class="card warn"><h2>Link to Life Quest</h2><p class="small">Cloud features (Claude processing, syncing your iPhone/iPad/laptop) use your Life Quest party. In Life Quest → Party → <b>Start a party</b> (it works with just you).</p><p class="tiny muted">Reading and listening work offline without it.</p><a class="btn small" href="../quest/">Open Life Quest</a></section>` : ''}
    <section class="card"><div class="row" style="margin:0;justify-content:space-between"><h2 style="margin:0">My library</h2><button class="btn small" data-act="import">+ Add a book</button></div>
-    <input type="file" id="imp-file" accept="application/pdf,.pdf,.txt,.md,text/plain" hidden>
     ${S.books.map(b => { const n = b.chapters.length, done = b.chapters.filter(c => c.status === 'done').length, pass = b.chapters.filter(c => ((kv(`pass:${b.id}:${c.idx}`) || {}).n || 0) >= 1).length; return `<button class="book" data-act="book" data-b="${b.id}"><span class="cover">${esc(b.title[0] || '?')}</span><span class="bt"><b>${esc(b.title)}</b><span class="tiny muted">${n} chapters · ${done}/${n} processed by Claude · ${pass}/${n} passed</span><span class="pbar"><i style="width:${n ? pass / n * 100 : 0}%"></i></span></span></button>`; }).join('') || '<p class="small muted">No books yet. Add a PDF — it’s read on this device, split into chapters and saved for offline use.</p>'}
    </section>
    ${S.queue.length ? `<p class="tiny muted">${S.queue.length} change${S.queue.length > 1 ? 's' : ''} waiting to upload when you’re online.</p>` : ''}`;
@@ -224,7 +234,7 @@ async function viewBook(b) {
    <div class="row">${fresh ? `<button class="btn small blue" data-act="process" data-b="${b.id}">✨ Process ${fresh} chapter${fresh > 1 ? 's' : ''} with Claude</button>` : ''}<button class="btn ghost small" data-act="exam" data-b="${b.id}">⏱ Mock exam</button><button class="btn ghost small" data-act="bookmenu" data-b="${b.id}">•••</button></div>
    ${pend ? `<p class="tiny muted">${pend} chapter${pend > 1 ? 's' : ''} waiting — Claude checks about every hour. Results download automatically for offline use.</p>` : ''}
    ${b.local ? '<p class="tiny warn">Saved on this device only — uploads when you’re online and linked to Life Quest.</p>' : ''}
-   ${b.chapters.map(c => `<button class="chrow" data-act="chapter" data-b="${b.id}" data-i="${c.idx}"><span class="cn">${c.idx + 1}</span><span class="ct">${esc(c.title)}<br>${stPill(c.status)}</span>${chMarks(b, c)}</button>`).join('')}
+   ${(await Promise.all(b.chapters.map(async c => { const ch = await getCh(b.id, c.idx); return `<button class="chrow" data-act="chapter" data-b="${b.id}" data-i="${c.idx}"><span class="cn">${c.idx + 1}</span><span class="ct">${esc(c.title)}<br>${stPill(c.status)}${ch.localAudio ? ' <span class="chip">🎵 audio</span>' : ''}</span>${chMarks(b, c)}</button>`; }))).join('')}
    <p class="tiny muted">📖 read to the end · 🎧 listened ≥90% · ✓1 first pass (quiz ≥80% after reading or listening) · ✓2 second pass. Only passes count in Life Quest.</p></section>`;
 }
 async function chapterSheet(bid, i) {
@@ -288,12 +298,52 @@ async function summarySheet(bid, i) {
 }
 
 /* ---------- listening (Kokoro files when available, otherwise the device voice) ---------- */
-const PL = { b: null, i: 0, paras: [], k: 0, on: false, mode: 'tts', audio: null, spoken: {}, sum: false };
+const PL = { b: null, i: 0, paras: [], k: 0, on: false, mode: 'tts', audio: null, spoken: {}, sum: false, buckets: {}, dur: 0 };
+const fmtT = t => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(x); };
+const toks = t => String(t).toLowerCase().replace(/\.(mp3|m4a|wav|aac)$/, '').replace(/^\s*\d+\s*[-._ ]*/, '').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['and', 'the', 'of', 'chapter', 'sample'].includes(w));
+const ABBR = { sil: ['squamous', 'intraepithelial', 'lesion', 'cervical'], vin: ['vulvar', 'intraepithelial', 'neoplasia'], vain: ['vaginal', 'squamous', 'intraepithelial', 'lesion'], rt: ['radiation', 'therapy'] };
+function matchChapter(b, fname) {
+  let t = toks(fname); t = t.flatMap(w => ABBR[w] || [w]);
+  let best = null, score = 0;
+  for (const c of b.chapters) { const ct = new Set(toks(c.title)); const sc = t.filter(w => ct.has(w)).length / Math.max(1, Math.min(t.length, ct.size)); if (sc > score) { score = sc; best = c; } }
+  if (score >= 0.5) return best;
+  const n = parseInt(fname, 10); return n ? b.chapters.find(c => c.idx === n - 1) || null : null;
+}
+async function addAudioFiles(bid, files) {
+  const b = S.books.find(x => x.id === bid), done = [], miss = [];
+  for (const f of files) {
+    if (/sample/i.test(f.name)) continue;
+    const c = matchChapter(b, f.name); if (!c) { miss.push(f.name); continue; }
+    await dbPut('audio', `${bid}:${c.idx}`, f); await putCh(bid, c.idx, { localAudio: { name: f.name, size: f.size } }); done.push(`${c.idx + 1}. ${c.title} ← ${f.name}`);
+  }
+  sheet(`<h2>🎧 Audio added</h2><p class="small">${done.length} chapter${done.length === 1 ? '' : 's'} now play this audio offline, with lock-screen controls.</p><div class="tiny">${done.map(esc).join('<br>')}</div>${miss.length ? `<p class="tiny warn">Couldn’t match: ${miss.map(esc).join(', ')}</p>` : ''}<button class="btn" data-act="close">Done</button>`);
+  render();
+}
+async function startLocal(bid, i) {
+  const blob = await dbGet('audio', `${bid}:${i}`); if (!blob) return false;
+  if (!PL.audio) {
+    PL.audio = new Audio(); PL.audio.preload = 'auto';
+    PL.audio.ontimeupdate = () => { if (PL.mode !== 'local') return; PL.dur = PL.audio.duration || PL.dur; if (!PL.audio.paused && PL.audio.playbackRate <= 2) PL.buckets[Math.floor(PL.audio.currentTime / 10)] = 1; if (Math.floor(PL.audio.currentTime) % 15 === 0) saveListen(); updPlayer(); };
+    PL.audio.onended = () => { PL.on = false; saveListen(); onListenEnd(); updPlayer(); };
+  }
+  if (PL.url) URL.revokeObjectURL(PL.url); PL.url = URL.createObjectURL(blob); PL.audio.src = PL.url; PL.audio.playbackRate = S.settings.rate;
+  const pos = kv(`lpos:${bid}:${i}`); PL.audio.onloadedmetadata = () => { PL.dur = PL.audio.duration; if (pos && pos.sec && pos.sec < PL.dur - 5) PL.audio.currentTime = pos.sec; updPlayer(); };
+  const b = S.books.find(x => x.id === bid), c = b && b.chapters.find(x => x.idx === i);
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: c ? c.title : 'Chapter', artist: 'Study Hall · Kokoro Heart', album: b ? b.title : '' });
+    const ms = navigator.mediaSession; ms.setActionHandler('play', () => playPause(true)); ms.setActionHandler('pause', () => playPause(false));
+    ms.setActionHandler('seekbackward', () => skip(-1)); ms.setActionHandler('seekforward', () => skip(1));
+    try { ms.setActionHandler('nexttrack', () => nextChapter(1)); ms.setActionHandler('previoustrack', () => nextChapter(-1)); } catch (e) { }
+  }
+  return true;
+}
+function nextChapter(d) { const b = S.books.find(x => x.id === PL.b), nx = b && b.chapters.find(c => c.idx === PL.i + d); if (nx) return startListen(PL.b, nx.idx).then(() => { if (DRIVE.on) { playPause(true); driveOn(); } }); return Promise.resolve(); }
 async function startListen(bid, i, sum) {
   const ch = await getCh(bid, i); const text = sum ? (ch.summary || '') : ch.text; if (!text) return toast('Not on this device yet — sync first');
   stopListen(); closeSheet();
   const pos = !sum && kv(`lpos:${bid}:${i}`);
-  Object.assign(PL, { b: bid, i, sum: !!sum, paras: text.split(/\n\n+/).map(p => p.replace(/[#*]/g, '')), k: pos ? pos.k : 0, spoken: (!sum && (kv(`lis:${bid}:${i}`) || {}).s) || {}, mode: ch.audio && ch.audio.length && !sum ? 'file' : 'tts' });
+  Object.assign(PL, { b: bid, i, sum: !!sum, paras: text.split(/\n\n+/).map(p => p.replace(/[#*]/g, '')), k: pos ? pos.k || 0 : 0, spoken: (!sum && (kv(`lis:${bid}:${i}`) || {}).s) || {}, mode: ch.audio && ch.audio.length && !sum ? 'file' : 'tts', buckets: (!sum && (kv(`lis:${bid}:${i}`) || {}).bk) || {}, dur: 0 });
+  if (!sum && ch.localAudio && await startLocal(bid, i)) PL.mode = 'local';
   TAB = 'listen'; READ.open = false; render(); playPause(true);
 }
 function speakPara() {
@@ -313,21 +363,32 @@ async function playFile() {
 }
 function playPause(on) {
   PL.on = on == null ? !PL.on : on;
+  if (PL.mode === 'local') { if (PL.on) PL.audio.play().catch(() => { }); else PL.audio.pause(); updPlayer(); wake(PL.on && DRIVE.on); return; }
   if (PL.mode === 'tts') { speechSynthesis.cancel(); if (PL.on) speakPara(); }
   else { if (PL.on) { if (PL.audio && PL.audio.src && PL.audio.paused && PL.audio.currentTime > 0) PL.audio.play(); else playFile(); } else if (PL.audio) PL.audio.pause(); }
   updPlayer(); wake(PL.on);
 }
-function skip(d) { const was = PL.on; speechSynthesis.cancel(); if (PL.audio) PL.audio.pause(); PL.k = clamp(PL.k + d, 0, PL.paras.length - 1); saveListen(); if (was) { PL.on = true; PL.mode === 'tts' ? speakPara() : playFile(); } updPlayer(); }
+function skip(d) { if (PL.mode === 'local') { PL.audio.currentTime = clamp(PL.audio.currentTime + d * 30, 0, PL.dur || 1e9); saveListen(); updPlayer(); return; } const was = PL.on; speechSynthesis.cancel(); if (PL.audio) PL.audio.pause(); PL.k = clamp(PL.k + d, 0, PL.paras.length - 1); saveListen(); if (was) { PL.on = true; PL.mode === 'tts' ? speakPara() : playFile(); } updPlayer(); }
 function stopListen() { PL.on = false; try { speechSynthesis.cancel(); } catch (e) { } if (PL.audio) PL.audio.pause(); wake(false); }
 function saveListen() {
   if (PL.sum || !PL.b) return;
+  if (PL.mode === 'local') {
+    const tot = Math.max(1, Math.ceil((PL.dur || 1) / 10)), frac = Object.keys(PL.buckets).length / tot, k = `lis:${PL.b}:${PL.i}`, cur = kv(k) || {};
+    setKv(`lpos:${PL.b}:${PL.i}`, { sec: PL.audio ? PL.audio.currentTime : 0 });
+    const done = cur.done || (PL.dur && frac >= 0.9 ? 1 : 0);
+    setKv(k, Object.assign({}, cur, { bk: PL.buckets, p: Math.min(1, frac), done, used: cur.done ? cur.used : 0 }));
+    if (done && !cur.done) toast('🎧 Listened — take the quiz to pass this chapter');
+    return;
+  }
   const n = Object.keys(PL.spoken).length, frac = n / Math.max(1, PL.paras.length), k = `lis:${PL.b}:${PL.i}`, cur = kv(k) || {};
   setKv(`lpos:${PL.b}:${PL.i}`, { k: PL.k });
   setKv(k, Object.assign({}, cur, { s: PL.spoken, p: frac, done: cur.done || (frac >= 0.9 && S.settings.rate <= 2 ? 1 : 0), used: cur.done ? cur.used : 0 }));
   if (frac >= 0.9 && !cur.done) toast('🎧 Listened — take the quiz to pass this chapter');
 }
-function onListenEnd() { saveListen(); if (DRIVE.on) { const b = S.books.find(x => x.id === PL.b), nx = b && b.chapters.find(c => c.idx === PL.i + 1); if (nx && !PL.sum) startListen(PL.b, PL.i + 1); } }
-function updPlayer() { const t = $('#pl-t'); if (t) t.textContent = `${Math.min(PL.k + 1, PL.paras.length)} / ${PL.paras.length}`; const b = $('#pl-b'); if (b) b.textContent = PL.on ? '❚❚' : '▶'; const d = $('#dr-b'); if (d) d.textContent = PL.on ? '❚❚ Pause' : '▶ Play'; const dp = $('#dr-p'); if (dp) dp.textContent = `Part ${Math.min(PL.k + 1, PL.paras.length)} of ${PL.paras.length}`; const pg = $('#pl-pg'); if (pg) pg.style.width = (PL.k / Math.max(1, PL.paras.length) * 100) + '%'; const cur = $('#pl-txt'); if (cur) cur.textContent = PL.paras[PL.k] || ''; }
+function onListenEnd() { saveListen(); if (DRIVE.on && PL.mode === 'local') { nextChapter(1); return; } if (DRIVE.on) { const b = S.books.find(x => x.id === PL.b), nx = b && b.chapters.find(c => c.idx === PL.i + 1); if (nx && !PL.sum) startListen(PL.b, PL.i + 1); } }
+function updPlayer() {
+  if (PL.mode === 'local' && PL.audio) { const ct = PL.audio.currentTime, du = PL.dur || 0, t = $('#pl-t'); if (t) t.textContent = `${fmtT(ct)} / ${fmtT(du)}`; const pg = $('#pl-pg'); if (pg) pg.style.width = (du ? ct / du * 100 : 0) + '%'; const b = $('#pl-b'); if (b) b.textContent = PL.on ? '❚❚' : '▶'; const d = $('#dr-b'); if (d) d.textContent = PL.on ? '❚❚ Pause' : '▶ Play'; const dp = $('#dr-p'); if (dp) dp.textContent = `${fmtT(ct)} of ${fmtT(du)}`; const lp = $('#pl-heard'); if (lp) lp.textContent = Math.round(Object.keys(PL.buckets).length / Math.max(1, Math.ceil(du / 10)) * 100) + '% heard'; return; }
+  const t = $('#pl-t'); if (t) t.textContent = `${Math.min(PL.k + 1, PL.paras.length)} / ${PL.paras.length}`; const b = $('#pl-b'); if (b) b.textContent = PL.on ? '❚❚' : '▶'; const d = $('#dr-b'); if (d) d.textContent = PL.on ? '❚❚ Pause' : '▶ Play'; const dp = $('#dr-p'); if (dp) dp.textContent = `Part ${Math.min(PL.k + 1, PL.paras.length)} of ${PL.paras.length}`; const pg = $('#pl-pg'); if (pg) pg.style.width = (PL.k / Math.max(1, PL.paras.length) * 100) + '%'; const cur = $('#pl-txt'); if (cur) cur.textContent = PL.paras[PL.k] || ''; }
 let WL = null; async function wake(on) { try { if (on && 'wakeLock' in navigator && !WL) WL = await navigator.wakeLock.request('screen'); if (!on && WL) { WL.release(); WL = null; } } catch (e) { } }
 async function viewListen() {
   if (!PL.b) return `<section class="card"><h2>🎧 Listen</h2><p class="small">Pick a chapter in your library and tap <b>Listen</b>. Drive mode gives you big buttons for the car.</p>${continueList()}</section>`;
@@ -336,8 +397,8 @@ async function viewListen() {
    <div class="pbar"><i id="pl-pg" style="width:${PL.k / Math.max(1, PL.paras.length) * 100}%"></i></div><div class="tiny muted" id="pl-t">${PL.k + 1} / ${PL.paras.length}</div>
    <div><button class="ctl" data-act="pskip" data-d="-1">⏮</button><button class="big" data-act="pplay" id="pl-b">${PL.on ? '❚❚' : '▶'}</button><button class="ctl" data-act="pskip" data-d="1">⏭</button></div>
    <div class="row" style="justify-content:center"><label class="small">Speed <select data-act="rate">${[0.8, 1, 1.15, 1.25, 1.5, 1.75, 2].map(r => `<option ${S.settings.rate == r ? 'selected' : ''}>${r}</option>`).join('')}</select></label><button class="btn blue" data-act="drive">🚗 Drive mode</button></div>
-   <p class="small" id="pl-txt" style="text-align:left;opacity:.85">${esc(PL.paras[PL.k] || '')}</p>
-   <p class="tiny muted">${PL.mode === 'file' ? 'Kokoro Heart audio (on this device).' : 'Device voice — Kokoro Heart audio arrives once processing can deliver audio. Keep the screen on while it reads.'}</p></section>${continueList()}`;
+   ${PL.mode === 'local' ? `<p class="small"><span id="pl-heard"></span> · ⏮ ⏭ jump 30 s</p>` : `<p class="small" id="pl-txt" style="text-align:left;opacity:.85">${esc(PL.paras[PL.k] || '')}</p>`}
+   <p class="tiny muted">${PL.mode === 'local' ? 'Kokoro Heart audio saved on this device — works offline and keeps playing with the screen locked.' : PL.mode === 'file' ? 'Kokoro Heart audio.' : 'Device voice (no audio file for this chapter on this device). Keep the screen on while it reads. Add audio in Library → book → •••.'}</p></section>${continueList()}`;
 }
 function continueList() {
   const items = Object.entries(S.kv).filter(([k, v]) => k.startsWith('lpos:') && !(kv('lis:' + k.slice(5)) || {}).done).sort((a, b) => b[1].u - a[1].u).slice(0, 5);
@@ -351,7 +412,7 @@ function driveOn() {
   const b = S.books.find(x => x.id === PL.b), c = b && b.chapters.find(x => x.idx === PL.i);
   el.innerHTML = `<div><div class="dt">${c ? esc(c.title) : 'Nothing playing'}</div><div class="ds">${b ? esc(b.title) + ' · <span id="dr-p"></span>' : 'Pick a chapter in Listen first'}</div></div>
    <button class="dplay" data-act="pplay" id="dr-b">${PL.on ? '❚❚ Pause' : '▶ Play'}</button>
-   <div class="drow"><button data-act="pskip" data-d="-1">⏪ Back</button><button data-act="pskip" data-d="1">Next ⏩</button></div>
+   <div class="drow"><button data-act="pskip" data-d="-1">⏪ ${PL.mode === 'local' ? '30 s' : 'Back'}</button><button data-act="pskip" data-d="1">${PL.mode === 'local' ? '30 s' : 'Next'} ⏩</button></div>${PL.mode === 'local' ? '<div class="drow"><button data-act="pchap" data-d="-1">⏮ Prev chapter</button><button data-act="pchap" data-d="1">Next chapter ⏭</button></div>' : ''}
    <button class="dexit" data-act="driveoff">Exit drive mode</button>`;
   updPlayer(); wake(true);
 }
@@ -461,7 +522,9 @@ const claudeLink = q => 'https://claude.ai/new?q=' + encodeURIComponent(q);
 /* ---------- Me: devices, settings, drive shortcut ---------- */
 async function viewMe() {
   const id = ident(), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
-  return `<section class="card"><h2>👤 ${esc((id && id.name) || 'Not linked')}</h2><p class="small">${id && id.member ? '✓ Linked to Life Quest — verified results go there.' : 'Not linked to a Life Quest party yet.'}</p><a class="btn ghost small" href="../quest/">Open Life Quest</a></section>
+  return `<section class="card"><h2>👤 ${esc((id && id.name) || 'Not linked')}</h2><p class="small">${id && id.member ? (id.linked ? '✓ Linked with your recovery key.' : '✓ Linked to Life Quest on this device — verified results go there.') : 'Not linked yet.'}</p>
+   ${!(id && id.member) || id.linked ? `<p class="small">On a laptop or iPad: paste the <b>recovery key</b> from Life Quest (iPhone → More → Settings → Recovery key) to use the same library here.</p><div class="row"><input id="linkkey" placeholder="LQR1.…"><button class="btn small" data-act="link">Link</button>${id && id.linked ? '<button class="btn ghost small" data-act="unlink">Unlink</button>' : ''}</div>` : ''}
+   <a class="btn ghost small" href="../quest/">Open Life Quest</a></section>
   <section class="card"><h2>📱 This device</h2><label class="small">Name<input data-act="devname" value="${esc(S.device.name)}"></label>
    <label class="small">Type<select data-act="devkind">${['phone', 'tablet', 'laptop'].map(k => `<option ${S.device.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
    <h3>My devices</h3>${(S.devices || []).map(d => `<div class="feed"><span>${d.kind === 'tablet' ? '📱' : d.kind === 'laptop' ? '💻' : '📱'}</span><span>${esc(d.name)}${d.id === S.device.id ? ' <span class="chip">this one</span>' : ''}</span><span class="tiny muted">${new Date(d.seen).toLocaleDateString()}</span>${d.id !== S.device.id ? `<button class="x" data-act="forget" data-id="${d.id}">✕</button>` : ''}</div>`).join('') || '<p class="tiny muted">Devices appear after the first sync.</p>'}
@@ -481,8 +544,16 @@ function toLQ(ev) {
   let box = null; try { box = JSON.parse(localStorage.getItem('lq.study.v1') || 'null'); } catch (e) { }
   box = box && Array.isArray(box.items) ? box : { v: 1, items: [] };
   const body = Object.assign({ id: uid('sh'), t: Date.now(), device: S.device.name }, ev);
-  box.items.push(Object.assign({}, body, { sig: fnv(LQ_KEY + JSON.stringify(body)) })); box.items = box.items.slice(-200);
+  const item = Object.assign({}, body, { sig: fnv(LQ_KEY + JSON.stringify(body)) });
+  box.items.push(item); box.items = box.items.slice(-200);
   try { localStorage.setItem('lq.study.v1', JSON.stringify(box)); } catch (e) { }
+  setKv('lqev:' + item.id, { item }); // travels with sync, so passes made on the laptop/iPad reach Life Quest on the phone
+}
+function mergeLQ() { // copy results synced from other devices into this device's Life Quest inbox
+  let box = null; try { box = JSON.parse(localStorage.getItem('lq.study.v1') || 'null'); } catch (e) { }
+  box = box && Array.isArray(box.items) ? box : { v: 1, items: [] }; const have = new Set(box.items.map(x => x.id)); let n = 0;
+  for (const [k, v] of Object.entries(S.kv)) if (k.startsWith('lqev:') && v.item && !have.has(v.item.id) && v.item.t > Date.now() - 30 * 864e5) { box.items.push(v.item); n++; }
+  if (n) { box.items = box.items.slice(-200); try { localStorage.setItem('lq.study.v1', JSON.stringify(box)); } catch (e) { } }
 }
 
 /* ---------- events ---------- */
@@ -497,7 +568,7 @@ document.addEventListener('click', async e => {
     case 'libback': LIB.book = null; render(); break;
     case 'chapter': chapterSheet(d.b, +d.i); break;
     case 'process': case 'process1': { const b = S.books.find(x => x.id === d.b); if (b.local) { const j = S.queue.find(x => x.t === 'upload' && x.book === b.id); if (j) j.process = true; save(); toast('Will be sent to Claude after it uploads'); break; } const idx = d.act === 'process1' ? [+d.i] : null; S.queue.push({ t: 'process', book: b.id, idx }); b.chapters.forEach(c => { if (!idx || idx.includes(c.idx)) c.status = 'pending'; }); save(); closeSheet(); render(); toast('Queued for Claude — usually done within the hour'); sync(); break; }
-    case 'bookmenu': { const b = S.books.find(x => x.id === d.b); sheet(`<h2>${esc(b.title)}</h2><label class="sw"><input type="checkbox" data-act="offline" data-b="${b.id}" ${b.offline ? 'checked' : ''}> Keep the full text on this device (offline)</label><button class="btn ghost danger" data-act="delbook" data-b="${b.id}">Delete this book everywhere</button>`); break; }
+    case 'bookmenu': { const b = S.books.find(x => x.id === d.b); sheet(`<h2>${esc(b.title)}</h2><button class="btn blue" data-act="addaudio" data-b="${b.id}">🎧 Add audio files (MP3) to this book</button><p class="tiny muted">Pick all the chapter MP3s at once (e.g. your Kokoro Heart audiobook). They’re matched to chapters by name and saved on this device for offline listening.</p><label class="sw"><input type="checkbox" data-act="offline" data-b="${b.id}" ${b.offline ? 'checked' : ''}> Keep the full text on this device (offline)</label><button class="btn ghost danger" data-act="delbook" data-b="${b.id}">Delete this book everywhere</button>`); break; }
     case 'delbook': if (!confirm('Delete this book and its processed content from all your devices?')) return; { const b = S.books.find(x => x.id === d.b); if (b.cloud) { try { await rpc('sh_del_book', { p_book: b.id }); } catch (er) { return toast(esc(er.message)); } } await dbDel('ch', b.id + ':'); S.books = S.books.filter(x => x !== b); S.queue = S.queue.filter(j => j.book !== b.id); LIB.book = null; save(); closeSheet(); render(); } break;
     case 'read': openReader(d.b, +d.i); break;
     case 'rclose': READ.open = false; render(); chapterSheet(READ.b, READ.i); break;
@@ -512,6 +583,8 @@ document.addEventListener('click', async e => {
     case 'listen': startListen(d.b, +d.i); break;
     case 'pplay': playPause(); break;
     case 'pskip': skip(+d.d); break;
+    case 'pchap': nextChapter(+d.d); break;
+    case 'addaudio': { let f = $('#aud-file'); if (!f) { f = document.createElement('input'); f.type = 'file'; f.id = 'aud-file'; f.hidden = true; f.accept = 'audio/*,.mp3,.m4a'; f.multiple = true; document.body.appendChild(f); } f.value = ''; f.onchange = () => addAudioFiles(d.b, [...f.files]); f.click(); break; }
     case 'drive': if (!PL.b) { const last = Object.entries(S.kv).filter(([k]) => k.startsWith('lpos:')).sort((a, b) => b[1].u - a[1].u)[0]; if (last) { const [, b, i] = last[0].split(':'); await startListen(b, +i); playPause(false); } } driveOn(); break;
     case 'driveoff': driveOff(); render(); break;
     case 'quiz': startQuiz(d.b, +d.i); break;
@@ -526,6 +599,8 @@ document.addEventListener('click', async e => {
     case 'askgo': ask($('#ask-q').value, $('#ask-b').value || null, null, null); $('#ask-q').value = ''; render(); break;
     case 'asknow': { const q = $('#ask-q').value.trim(); if (!q) return toast('Type your question first'); const b = S.books.find(x => x.id === $('#ask-b').value); location.href = claudeLink(q + (b ? `\n\n(Context: I'm studying “${b.title}”.)` : '')); break; }
     case 'syncnow': sync(); break;
+    case 'link': { try { const o = JSON.parse(atob($('#linkkey').value.trim().replace(/^LQR1\./, ''))); S.link = { member: o.m, secret: o.s, code: o.c, name: S.device.name }; save(); await rpc('sh_books', {}); toast('✓ Linked — syncing your library'); sync(); render(); } catch (er) { S.link = null; save(); toast('That key didn’t work'); } break; }
+    case 'unlink': S.link = null; save(); render(); break;
     case 'forget': try { await rpc('sh_forget_device', { p_device: d.id }); S.devices = (S.devices || []).filter(x => x.id !== d.id); save(); render(); } catch (er) { toast(esc(er.message)); } break;
   }
 });
@@ -546,6 +621,7 @@ $$('nav button').forEach(b => b.addEventListener('click', () => { TAB = b.datase
 
 /* ---------- boot ---------- */
 load();
+{ const f = document.createElement('input'); f.type = 'file'; f.id = 'imp-file'; f.hidden = true; f.accept = 'application/pdf,.pdf,.txt,.md,text/plain,.json,application/json'; document.body.appendChild(f); }
 function hashDrive() { if (location.hash !== '#drive') return; history.replaceState(null, '', location.pathname); setTimeout(() => { const last = Object.entries(S.kv).filter(([k]) => k.startsWith('lpos:')).sort((a, b) => b[1].u - a[1].u)[0]; if (!PL.b && last) { const [, b, i] = last[0].split(':'); startListen(b, +i).then(() => { playPause(false); driveOn(); }); } else driveOn(); }, 300); }
 hashDrive(); addEventListener('hashchange', hashDrive);
 render(); netBadge(); setTimeout(() => sync(true), 800);
