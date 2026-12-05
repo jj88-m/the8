@@ -1,0 +1,19 @@
+{
+"welcome": "Welcome, hero. Your goals are now quests. Your habits are now stats. Let the adventure begin.",
+"levelup": "Level up! You grow stronger.",
+"title": "A new title is yours.",
+"quest_done": "Quest complete. Well done.",
+"quest_accept": "Quest accepted.",
+"boss_win": "The boss has fallen. Victory is yours!",
+"boss_lose": "The boss still stands. Learn from this, and strike again.",
+"gate_open": "A new gate has opened.",
+"legend": "Legendary quest complete. You have been accepted. The path of the oncologist begins.",
+"decay": "Some of your stats are rusting. Train them today.",
+"achievement": "Achievement unlocked.",
+"pb": "New personal best!",
+"fortune": "Fortune favors you today.",
+"raid": "Weekly raid cleared. Wisdom gained.",
+"loot": "Loot claimed. Enjoy your reward.",
+"party_join": "A new hero has joined your party.",
+"time_up": "Time!"
+}

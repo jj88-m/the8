@@ -1,0 +1,6 @@
+// Life Quest offline cache — regenerate with tools/build_sw.py after changes
+const C='lq-f1ba8ddb24';const F=["./", "index.html", "style.css", "data.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "audio/achievement.mp3", "audio/boss_lose.mp3", "audio/boss_win.mp3", "audio/decay.mp3", "audio/fortune.mp3", "audio/gate_open.mp3", "audio/legend.mp3", "audio/levelup.mp3", "audio/loot.mp3", "audio/party_join.mp3", "audio/pb.mp3", "audio/quest_accept.mp3", "audio/quest_done.mp3", "audio/raid.mp3", "audio/time_up.mp3", "audio/title.mp3", "audio/welcome.mp3"];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('lq-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
+self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||!r.url.startsWith(self.location.origin))return;
+ e.respondWith(fetch(r).then(res=>{if(res.ok){const cp=res.clone();caches.open(C).then(c=>c.put(r,cp))}return res}).catch(()=>caches.match(r,{ignoreSearch:true}).then(x=>x||caches.match('index.html'))))});

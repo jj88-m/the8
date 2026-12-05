@@ -9,3 +9,4 @@ jobs:
         with:
           node-version: 20
       - run: node tools/check.mjs
+      - run: node quest/tools/check.mjs
