@@ -160,10 +160,12 @@ body.bigtype .player .stage3d.compact{height:min(30vh,250px)}
 .foods{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.food{display:grid;grid-template-columns:1fr auto;text-align:left;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}.food b{font-size:14px}.food .tiny{grid-column:1}.food .g{grid-row:1/3;grid-column:2;align-self:center;font-weight:700;color:var(--accent)}
 .pcomp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pcomp figure{margin:0}.pcomp img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--card2)}
 .mkbanner{border:2px solid #d33a2c;background:color-mix(in srgb,#d33a2c 12%,transparent);border-radius:14px;padding:10px 12px;margin-bottom:8px}.mkbanner b{color:#e0483a}
+.hubbar{position:fixed;top:calc(6px + env(safe-area-inset-top));right:8px;z-index:50;display:flex;gap:6px}.hubbar a{font:600 11px system-ui;color:#e9e4d6;text-decoration:none;background:#14161acc;border:1px solid #333a46;border-radius:99px;padding:5px 9px;backdrop-filter:blur(6px)}
 @media print{.tabs,.noprint,#tabs{display:none!important}body{background:#fff;color:#000}.card{break-inside:avoid;border-color:#ccc}}
 </style>
 </head>
 <body>
+<nav class="hubbar noprint" aria-label="Apps"><a href="quest/">⚜ Life Quest</a><a href="study/">📚 Study Hall</a></nav>
 <main id="app" aria-live="polite"></main>
 <div class="tabs"><nav id="tabs"></nav></div>
 <div id="layer"></div>

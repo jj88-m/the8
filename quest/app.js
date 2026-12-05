@@ -1447,7 +1447,7 @@ function viewMore() {
    <label class="small">Colour <input type="range" min="0" max="360" value="${P.hue}" data-act="hue"></label>
    <div class="row"><button class="btn ghost small" data-act="export">Export backup</button><button class="btn ghost small" data-act="import">Import backup</button><button class="btn ghost small" data-act="print">Print character sheet</button></div>
    <p class="tiny muted">Data lives on this phone${P.cloud ? ' and is backed up to the cloud every few minutes while the app is open' + (P.cloud.savedAt ? ` (last ${new Date(P.cloud.savedAt).toLocaleString()})` : '') : ''}.</p>
-   ${P.cloud ? `<label class="sw"><input type="checkbox" data-act="set" data-k="backup" ${P.settings.backup !== false ? 'checked' : ''}> Cloud backup of my full save</label><div class="row"><button class="btn ghost small" data-act="reckey">Recovery key</button><button class="btn ghost small danger" data-act="pleave">Leave online party</button></div>` : '<p class="tiny muted">Join or start an online party (Party tab) to switch on cloud backup.</p>'}
+   ${P.cloud ? `<label class="sw"><input type="checkbox" data-act="set" data-k="backup" ${P.settings.backup !== false ? 'checked' : ''}> Cloud backup of my full save</label><div class="row"><button class="btn small" data-act="pair">📱 Sign in another device</button><button class="btn ghost small" data-act="reckey">Recovery key</button><button class="btn ghost small danger" data-act="pleave">Leave online party</button></div>` : '<p class="tiny muted">Join or start an online party (Party tab) to switch on cloud backup.</p>'}
    <div class="row"><button class="btn ghost small" data-act="restore">Restore from cloud</button></div></section>
   <section class="card"><h2>How XP works</h2>${howItWorks()}</section>`;
 }
@@ -1476,19 +1476,52 @@ function howItWorks() {
 }
 
 /* ---------- onboarding ---------- */
-function onboarding(addMode) {
+function onboarding(addMode, mode) {
   const has8 = !!the8();
+  if (!addMode && !mode) {
+    $('#view').innerHTML = `<section class="card onb"><div class="tiny gold">LIFE QUEST</div><h1>Welcome, hero</h1><p class="small">One account for Life Quest, Study Hall and The 8 — on every device.</p></section>
+     <section class="card"><h2>🔑 I already have a hero</h2><p class="small">On a device where you’re already signed in: Life Quest → More → <b>Sign in another device</b> gives a 6-digit code. (The long recovery key works too.)</p>
+      <input id="si-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code or LQR1… key"><button class="btn" data-act="signin">Sign in</button></section>
+     <section class="card"><h2>✨ Create a new hero</h2><p class="small muted">Only if you’ve never played before.</p><button class="btn ghost" data-act="obmode" data-m="new">Create a new hero</button></section>
+     <section class="card"><h2>🤝 Join my partner’s party</h2><p class="small muted">For your spouse: make your own hero and join with the party code.</p><button class="btn ghost" data-act="obmode" data-m="join">Join a party</button></section>
+     <button class="btn ghost small" data-act="import">Restore a backup file</button>`;
+    bindView(); return;
+  }
+  if (mode === 'join') addMode = true;
   $('#view').innerHTML = `<section class="card onb"><div class="tiny gold">LIFE QUEST</div><h1>${addMode ? 'A new hero joins' : 'Create your hero'}</h1>
    <p class="small">${addMode ? 'Make a character for your party member. They pick their own goals — each goal becomes a quest line.' : 'Your goals become quests, your habits become stats, and your duty days earn Gold.'}</p>
    <label class="small">Name<input id="ob-n" value="${addMode ? '' : 'JJ'}" placeholder="Name"></label>
+   ${mode === 'join' ? `<label class="small">Party code<input id="ob-party" maxlength="6" style="text-transform:uppercase" placeholder="e.g. ZJJUG9"></label>` : ''}
    ${addMode ? `<p class="small"><b>Pick goals</b> (tap to choose — you can add custom ones later):</p><div class="tpl">${G.TEMPLATES.map((t, i) => `<label class="tp"><input type="checkbox" value="${i}"><span>${esc(t.n)}</span></label>`).join('')}</div>`
       : `<label class="sw"><input type="checkbox" id="ob-world" checked> Load JJ’s world (gyne-onco main quest, The 8, Surgeon’s Hands, Bard, YouTube, AI engineer…)</label>
          <label class="sw"><input type="checkbox" id="ob-8" ${has8 ? 'checked' : ''}> Link The 8 ${has8 ? '(found on this phone ✓)' : '(not found on this phone yet)'}</label>`}
-   <button class="btn" data-act="obgo" data-add="${addMode ? 1 : ''}">${addMode ? 'Add to party' : 'Begin the adventure'}</button>
-   ${addMode ? '<button class="btn ghost" data-act="obcancel">Cancel</button>' : '<button class="btn ghost" data-act="import">Restore a backup</button>'}</section>`;
+   <button class="btn" data-act="obgo" data-add="${addMode ? 1 : ''}" data-m="${mode || ''}">${mode === 'join' ? 'Create hero and join' : addMode ? 'Add to party' : 'Begin the adventure'}</button>
+   <button class="btn ghost" data-act="obcancel">Back</button></section>`;
   bindView();
 }
-function obGo(add) {
+async function signIn() {
+  const v = ($('#si-code').value || '').trim(); if (!v) return toast('Enter the code');
+  try {
+    let id;
+    if (/^\d{6}$/.test(v)) id = await Cloud.rpc('lq_pair_use', { p_code: v });
+    else { const o = JSON.parse(atob(v.replace(/^LQR1\./, ''))); id = { member: o.m, secret: o.s, code: o.c }; }
+    const r = await Cloud.rpc('lq_get_save', { p_member: id.member, p_secret: id.secret });
+    let p = r && r.save && r.save.player;
+    if (!p) { p = newPlayer(id.name || 'JJ', 'jj'); }
+    p.cloud = { member: id.member, secret: id.secret, code: id.code || (p.cloud && p.cloud.code) };
+    for (const [k, x] of Object.entries(DB.players)) if (x.cloud && x.cloud.member === id.member) delete DB.players[k];
+    DB.players[p.id] = p; DB.active = p.id; P = p; P.tour = 1; save();
+    TAB = 'hero'; render(); say('welcome'); toast('Signed in as ' + esc(p.name) + ' ✓'); Cloud.pull(true);
+  } catch (e) { toast(esc(e.message || 'That didn’t work')); }
+}
+async function pairSheet() {
+  if (!P.cloud) return toast('Start your account first (Party tab)');
+  try { const code = await Cloud.rpc('lq_pair_new', Cloud.auth()); sheet(`<h2>📱 Sign in another device</h2><p class="small">On the new device (or a new Life Quest icon), choose <b>I already have a hero</b> and type:</p><div class="timer big" style="letter-spacing:.15em">${code}</div><p class="tiny muted">Works once, for 10 minutes. Study Hall on a laptop or iPad accepts it too (Me → Link).</p>`, 'center'); }
+  catch (e) { toast(esc(e.message)); }
+}
+async function obGo(add, mode) {
+  const pc = mode === 'join' ? ($('#ob-party').value || '').trim().toUpperCase() : '';
+  if (mode === 'join' && pc.length !== 6) return toast('Enter the 6-letter party code');
   const name = ($('#ob-n').value || '').trim() || (add ? 'Player 2' : 'JJ');
   const world = add ? 'blank' : ($('#ob-world').checked ? 'jj' : 'blank');
   const p = newPlayer(name, world);
@@ -1498,6 +1531,8 @@ function obGo(add) {
   DB.players[p.id] = p; DB.active = p.id; P = p;
   if (P.linkThe8) { importThe8(true); P.log = P.log.filter(x => true); }
   save(); TAB = sessionStorage.getItem('lq.join') ? 'party' : 'hero'; render(); say(add ? 'party_join' : 'welcome');
+  if (mode === 'join') { try { await Cloud.join(pc); toast('Joined the party ✓'); } catch (e) { toast(esc(e.message)); } render(); }
+  else if (!add) { try { await Cloud.create(); render(); } catch (e) { P.needCloud = 1; save(); } }
 }
 
 /* ---------- misc features ---------- */
@@ -1623,9 +1658,12 @@ document.addEventListener('click', e => {
     case 'history': historySheet(); break;
     case 'undo': undoLog(d.id); break;
     case 'open8': location.href = '../'; break;
-    case 'newplayer': onboarding(true); closeSheet(); break;
-    case 'obgo': obGo(!!d.add); break;
-    case 'obcancel': render(); break;
+    case 'newplayer': onboarding(true, 'local'); closeSheet(); break;
+    case 'obgo': obGo(!!d.add, d.m); break;
+    case 'obmode': onboarding(false, d.m); break;
+    case 'signin': signIn(); break;
+    case 'pair': pairSheet(); break;
+    case 'obcancel': if (P) render(); else onboarding(); break;
     case 'switch': DB.active = d.p; P = DB.players[d.p]; TAB = 'hero'; R(); toast('Playing as ' + P.name); break;
     case 'sharecode': shareCode(); break;
     case 'sharelink': if (navigator.share) navigator.share({ title: 'My Life Quest party card', url: d.u }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(d.u).catch(() => { }); toast('Link copied'); } break;
@@ -1710,6 +1748,7 @@ render();
 { const j = sessionStorage.getItem('lq.join'); if (j && P && !P.cloud) { const i = $('#pjoin'); if (i) i.value = j; toast('Tap Join to enter party ' + j); } }
 setInterval(() => { if (!document.hidden && P && P.cloud) { Cloud.push(); if (TAB === 'party') Cloud.pull().then(() => render()); } }, 30000);
 if (P && P.cloud) setTimeout(() => { Cloud.push(true); Cloud.pull(true); }, 1500);
+if (P && !P.cloud && P.needCloud) setTimeout(() => Cloud.create().then(() => { P.needCloud = 0; save(); render(); }).catch(() => { }), 2000);
 document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); importStudy(); render(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, importStudy: () => importStudy(), tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
