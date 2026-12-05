@@ -61,6 +61,7 @@ window.GAME = (() => {
     { id: 'outing', cat: 'Family', n: 'Family outing or trip', xp: { CHA: 20, WIS: 10, LUK: 5, VIT: 3 }, fam: 1, fm: 180, notimer: 1 },
     { id: 'chores', cat: 'Family', n: 'Took a chore off your spouse’s plate', xp: { CHA: 4, WIS: 4 }, fam: 1, fm: 20, notimer: 1 },
     { id: 'milestone', cat: 'Family', n: 'Was there for your child’s milestone (first word, step, school event…)', xp: { CHA: 8, WIS: 10, LUK: 10 }, fam: 1, fm: 30, notimer: 1 },
+    { id: 'praytogether', cat: 'Family', n: 'Prayed together with your spouse (morning devotion)', xp: { WIS: 4, CHA: 4 }, fam: 1, fm: 15, notimer: 1 },
     { id: 'kin', cat: 'Family', n: 'Called or visited parents or relatives', xp: { CHA: 5, WIS: 3 }, fam: 1, fm: 15, notimer: 1 },
     // VIT (manual — The 8 fills these automatically)
     { id: 'protein', cat: 'Vitality', n: 'Hit protein target', xp: { VIT: 6, STR: 2 } },
@@ -115,6 +116,7 @@ window.GAME = (() => {
     { id: 'coin', n: 'Merchant’s Road', kind: 'side', ic: '🪙', stat: 'CHA', d: 'Extra income: YouTube monetization plus other side income.' },
     { id: 'eng', n: 'The Artificer (AI engineer)', kind: 'side', ic: '🤖', stat: 'INT', d: 'Finish the AI-engineer course and its OB-GYN LLM capstone.' },
     { id: 'build', n: 'The Builder', kind: 'side', ic: '🏡', stat: 'WIS', d: 'Home projects: roof, backyard rig, A-frame house.' },
+    { id: 'faith', n: 'The Morning Altar', kind: 'side', ic: '🕊', stat: 'WIS', d: 'A Bible verse with a reflection and a prayer, first thing in the morning (Worship tab).' },
     { id: 'family', n: 'Hearth & Home', kind: 'family', ic: '👨‍👩‍👧', stat: 'CHA', d: 'Party quests with your spouse and child.' },
   ];
 
@@ -191,6 +193,11 @@ window.GAME = (() => {
     Q('family', 'f1', 'Recruit your party', { d: 'Ask your spouse to make her own character (Party tab → Add a player on this phone, or on her phone). Let her pick her own goals.', steps: ['Spouse created a character', 'She picked at least 3 goals'], reward: { CHA: 50, LUK: 20 } }),
     Q('family', 'f2', '4 dates in a month', { auto: 'count30:date:4', reward: { CHA: 80, WIS: 30 } }),
     Q('family', 'f3', 'Family day (no phones)', { steps: ['Done'], reward: { WIS: 40, CHA: 40 } }),
+    Q('faith', 'w1', 'First light — 7 morning devotions in a row', { auto: 'faithrun:7', reward: { WIS: 60, LUK: 10 }, title: 'Early Riser' }),
+    Q('faith', 'w2', 'Before the day begins — devotion before 9 AM on 20 days', { auto: 'count:dvmorning:20', reward: { WIS: 80, VIT: 20 } }),
+    Q('faith', 'w3', 'Thirty mornings at the altar', { auto: 'count:devotion:30', reward: { WIS: 120, CHA: 30, LUK: 20 }, title: 'Faithful' }),
+    Q('faith', 'w4', 'Pray together 10 times', { auto: 'count:praytogether:10', reward: { WIS: 60, CHA: 60 }, title: 'Cord of Three' }),
+    Q('faith', 'w5', 'All 64 devotions', { auto: 'count:devotion:64', reward: { WIS: 300, CHA: 80, LUK: 40 }, title: 'Keeper of the Word' }),
     Q('family', 'f4', 'Keep the hearth — reach your weekly family-time goal 4 weeks', { auto: 'hearth:4', reward: { CHA: 120, WIS: 60, LUK: 40 }, title: 'Hearthkeeper', d: 'Set the weekly goal in Train → Family (default 7 hours).' }),
     Q('family', 'f5', 'Bedtime stories — 30 nights', { auto: 'count:bedtime:30', reward: { CHA: 80, WIS: 60 }, title: 'Storyteller' }),
     Q('family', 'f6', 'Phone-free family meals on 7 days', { auto: 'count:meal:7', reward: { CHA: 30, WIS: 40, VIT: 30 } }),
@@ -242,6 +249,7 @@ window.GAME = (() => {
     ['party', 'Party of Two', 'Have a party member', 'party:1'],
     ['chap10', 'Ten Chapters', 'Finish 10 chapters', 'chapters:10'],
     ['pb5', 'Record Breaker', 'Set 5 personal bests', 'pbs:5'],
+    ['dv1', 'First Light', 'Your first morning devotion', 'count:devotion:1'],
     ['fam1', 'Family First', 'Your first proven family moment', 'count:famany:1'],
     ['hearth1', 'Warm Hearth', 'Reach your weekly family-time goal', 'hearthw:1'],
     ['music1', 'First Note', 'Music Studio heard you play', 'mtotal:1'],

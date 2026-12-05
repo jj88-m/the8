@@ -145,6 +145,61 @@ function hearthCard() {
    <p class="tiny muted">Reach your weekly goal for a Hearth chest (+30 CHA +20 WIS +10 LUK +50 G). The first family moment after a duty gives a 🏠 Homecoming bonus. Your spouse confirms these as witness — no phone needed during the moment itself.</p>
    <label class="small">Weekly goal (hours) <input type="number" min="1" max="60" data-act="hearthset" value="${g / 60}" style="width:80px"></label></div>`;
 }
+/* ---- WORSHIP: morning devotion (World English Bible, public domain) — same passage for the whole party each day ---- */
+let DV = null, DVA = null; // DV = loaded devotions; DVA = { day, audio, heardMax, dur, shown }
+function dvLoad() { if (DV) return Promise.resolve(DV); return fetch('worship.json').then(r => r.json()).then(j => { DV = j; [0, 1].forEach(k => fetch('audio/dv_' + String(dvIndex(addDays(dkey(), k))).padStart(2, '0') + '.mp3').catch(() => { })); return DV; }).catch(() => null); }
+setTimeout(() => { if (P) dvLoad(); }, 4000); // keep today's and tomorrow's devotion audio on the phone for offline mornings
+function dvIndex(day) { const n = DV ? DV.items.length : 64, t = Math.floor(new Date(day + 'T12:00').getTime() / 864e5); return ((t % n) + n) % n; }
+function dvDone(day = dkey()) { return !!(P.faith || {})[day]; }
+function dvRun() { let n = 0, d = dkey(); if (!dvDone(d)) d = addDays(d, -1); while (dvDone(d)) { n++; d = addDays(d, -1); } return n; }
+function dvState() { const t = dkey(); if (!DVA || DVA.day !== t) DVA = { day: t, heard: 0, dur: 0, shown: 0, since: Date.now() }; return DVA; }
+function dvProven() { const s = dvState(); return (s.dur && s.heard >= s.dur * 0.9) || s.shown >= 60; }
+function dvWatch() { // reading time counts only while the page is on screen
+  const s = dvState(); clearInterval(dvWatch.t);
+  dvWatch.t = setInterval(() => { if (TAB !== 'worship') return clearInterval(dvWatch.t); if (!document.hidden) { s.shown++; const b = $('#dv-amen'); if (b && dvProven() && b.disabled) { b.disabled = false; b.textContent = '🙏 Amen — I prayed'; } else if (b && b.disabled) b.textContent = `Read or listen first… ${Math.max(0, 60 - s.shown)} s`; } }, 1000);
+}
+function viewWorship() {
+  if (!DV) { dvLoad().then(() => { if (TAB === 'worship') render(); }); return `<section class="card"><p class="muted">Opening today’s verse…</p></section>`; }
+  const t = dkey(), x = DV.items[dvIndex(t)], done = dvDone(t), s = dvState(), playing = DVA && DVA.audio && !DVA.audio.paused, sp = (Cloud.party && P.cloud) ? Cloud.party.members.find(m => m.id !== P.cloud.member) : null;
+  const run = dvRun();
+  return `<section class="card worship">
+   <div class="mhead"><h2>🕊 Morning devotion</h2><span class="chip">${run ? `🔥 ${run} day${run > 1 ? 's' : ''}` : 'Day 1'}</span></div>
+   <p class="tiny muted">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · the same passage for everyone in your party today</p>
+   <h3 class="dv-title">${esc(x.title)}</h3>
+   <blockquote class="dv-verse">${esc(x.text)}<cite>${esc(x.ref)} · WEB</cite></blockquote>
+   <button class="btn ${playing ? 'ghost' : ''} wide" data-act="dvplay">${playing ? '❚❚ Pause' : DVA && DVA.heard ? '▶ Continue listening' : '▶ Listen (Kokoro Heart voice)'}</button>
+   <h4>Reflection</h4><p>${esc(x.reflect)}</p>
+   <h4>For today</h4><p class="dv-today">${esc(x.today)}</p>
+   <h4>Let’s pray</h4><p class="dv-prayer"><i>${esc(x.prayer)} Amen.</i></p>
+   ${done ? `<p class="dv-done">✓ Done today${P.faith[t] && P.faith[t].early ? ' · before 9 AM' : ''}. See you tomorrow morning.</p>`
+     : `<button class="btn wide" id="dv-amen" data-act="dvamen" ${dvProven() ? '' : 'disabled'}>${dvProven() ? '🙏 Amen — I prayed' : 'Read or listen first…'}</button>
+        <p class="tiny muted">Counts when you’ve listened to the end or had it open for a minute of reading. +6 WIS, and +3 more before 9 AM.</p>`}
+   <button class="btn ghost wide" data-act="dvtogether">🙏 We prayed together${sp ? ` (${esc(sp.name)})` : ''}</button>
+   <p class="tiny muted">Your spouse confirms it on her phone (👀 witness). +4 WIS +4 CHA, and it counts as family time for the Hearth.</p>
+  </section>
+  <section class="card"><h3>Earlier this week</h3>${[1, 2, 3, 4, 5, 6].map(k => { const day = addDays(t, -k), y = DV.items[dvIndex(day)]; return `<details class="dv-past"><summary>${dvDone(day) ? '✓' : '·'} ${new Date(day + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' })} — ${esc(y.title)} <span class="tiny muted">${esc(y.ref)}</span></summary><p class="small"><i>${esc(y.text)}</i></p><p class="small">${esc(y.reflect)}</p></details>`; }).join('')}
+   <p class="tiny muted" style="margin-top:8px">Scripture: World English Bible (public domain). Reflections are plain-language and non-denominational.</p></section>`;
+}
+function dvPlay() {
+  const s = dvState(), idx = dvIndex(s.day);
+  if (s.audio && !s.audio.paused) { s.audio.pause(); return render(); }
+  if (!s.audio) {
+    s.audio = new Audio('audio/dv_' + String(idx).padStart(2, '0') + '.mp3');
+    s.audio.addEventListener('loadedmetadata', () => { s.dur = s.audio.duration; });
+    s.audio.addEventListener('timeupdate', () => { if (!document.hidden || 1) s.heard = Math.max(s.heard, s.audio.currentTime); });
+    s.audio.addEventListener('ended', () => { s.heard = s.dur || s.audio.duration; render(); });
+    try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: DV.items[idx].title, artist: DV.items[idx].ref, album: 'Morning devotion' }); } catch (e) { }
+  }
+  s.audio.play().catch(() => toast('Tap again to play')); setTimeout(render, 200);
+}
+function dvAmen() {
+  const t = dkey(); if (dvDone(t) || !dvProven()) return;
+  const x = DV.items[dvIndex(t)], early = new Date().getHours() < 9;
+  P.faith = P.faith || {}; P.faith[t] = { i: dvIndex(t), early: early ? 1 : 0, t: Date.now() };
+  gain({ WIS: 6, LUK: 1 }, { a: 'devotion', n: `🕊 Morning devotion — ${x.title} (${x.ref})`, proof: DVA && DVA.heard >= (DVA.dur || 1) * 0.9 ? 'listened' : 'read' });
+  if (early) gain({ WIS: 3 }, { a: 'dvmorning', n: '🌅 Devotion before 9 AM' });
+  save(); say('quest_done'); toast(`🙏 Amen. +${early ? 9 : 6} WIS · ${dvRun()} day${dvRun() > 1 ? 's' : ''} in a row`); render();
+}
 /* ---- Family: weekly hearth goal, homecoming after duty ---- */
 function famMins(since) { return P.log.filter(x => x.fm && x.t >= since).reduce((t, x) => t + x.fm, 0); }
 function weekFam() { return famMins(new Date(weekKey() + 'T00:00').getTime()); }
@@ -329,11 +384,11 @@ function touchStreak(day) {
 
 /* ================= quests ================= */
 function allQuests() {
-  const base = P.world === 'jj' ? G.QUESTS.filter(q => q.line !== 'family' || true) : G.QUESTS.filter(q => q.line === 'family' && q.id !== 'f1');
+  const base = P.world === 'jj' ? G.QUESTS.filter(q => q.line !== 'family' || true) : G.QUESTS.filter(q => (q.line === 'family' || q.line === 'faith') && q.id !== 'f1');
   return base.concat(P.custom);
 }
 function lines() {
-  const L = P.world === 'jj' ? G.LINES.slice() : G.LINES.filter(l => l.id === 'family');
+  const L = P.world === 'jj' ? G.LINES.slice() : G.LINES.filter(l => l.id === 'family' || l.id === 'faith');
   const extra = [...new Set(P.custom.map(q => q.line))].filter(id => !L.find(l => l.id === id));
   extra.forEach(id => { const gt = id.startsWith('g:') && (P.goalTabs || []).find(t => t.id === id.slice(2)); if (gt) { L.push({ id, n: gt.ic + ' ' + gt.n + ' goals', kind: 'side', ic: gt.ic, stat: gt.st || 'WIS', d: '' }); return; } L.push({ id, n: ({ study: 'Scholar’s Path', bard: 'The Bard', coin: 'Merchant’s Road', vit: 'Vitality', career: 'Career', adv: 'Adventure', body: 'Iron Body', family: 'Hearth & Home', mine: 'My Quests' })[id] || id, kind: 'side', ic: '⚑', stat: 'INT', d: '' }); });
   return L;
@@ -358,6 +413,7 @@ function autoProgress(q) { // returns [cur, target] or null
     case 'count': { const set = a[1].split(','); return [Math.min(P.log.filter(x => set.includes(x.a)).length, +a[2]), +a[2]]; }
     case 'count30': { const since = Date.now() - 30 * 864e5; return [Math.min(P.log.filter(x => x.a === a[1] && x.t >= since).length, +a[2]), +a[2]]; }
     case 'mins': { const m = P.log.filter(x => x.a === a[1]).reduce((t, x) => t + (x.mins || 0), 0); return [Math.min(Math.floor(m), +a[2]), +a[2]]; }
+    case 'faithrun': { let best = 0, cur = 0; const ks = Object.keys(P.faith || {}).sort(); ks.forEach((k, i) => { cur = i && addDays(ks[i - 1], 1) === k ? cur + 1 : 1; best = Math.max(best, cur); }); return [Math.min(best, +a[1]), +a[1]]; }
     case 'hearth': { const n = Object.keys(P.hearthW || {}).length; return [Math.min(n, +a[1]), +a[1]]; }
     case 'mtotal': { const m = P.log.filter(x => x.src === 'Music Studio').reduce((t, x) => t + (x.mins || 0), 0); return [Math.min(Math.floor(m), +a[1]), +a[1]]; }
     case 'mdays': { const per = {}; P.log.filter(x => x.src === 'Music Studio' && x.mins).forEach(x => { const k = dkey(new Date(x.t)); per[k] = (per[k] || 0) + x.mins; }); const n = Object.values(per).filter(v => v >= +a[1]).length; return [Math.min(n, +a[2]), +a[2]]; }
@@ -467,7 +523,8 @@ function render() {
   document.documentElement.style.setProperty('--hue', P.hue);
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   const v = $('#view');
-  v.innerHTML = ({ hero: viewHero, quests: viewQuests, train: viewTrain, work: viewWork, party: viewParty, more: viewMore })[TAB]();
+  v.innerHTML = ({ hero: viewHero, quests: viewQuests, train: viewTrain, work: viewWork, party: viewParty, more: viewMore, worship: viewWorship })[TAB]();
+  if (TAB === 'worship') dvWatch();
   bindView();
   if (WK.map) { try { WK.map.remove(); } catch (e) { } WK.map = null; WK.layers = []; }
   if (TAB === 'work' && WK.sub === 'map') initMap();
@@ -589,6 +646,7 @@ function suggestions(sv) {
   const dt = P.duty && P.duty[today];
   if (dt) { const hn = placeById(dt.h)?.n || 'hospital', ci = P.checkins.find(c => !c.end && c.place === dt.h) || P.checkins.some(c => c.place === dt.h && dkey(new Date(c.start)) === today); out.unshift({ n: `On duty at ${hn}`, why: ci ? 'Checked in — this shift is verified (+25% Gold)' : 'Check in there to verify the shift: +25% Gold, +5 LUK', stat: 'LUK', xp: dutyReward(dt).g, act: ci ? 'tab' : 'whereami', data: 'data-tab="work"', done: !!ci }); }
   else if (shield) out.unshift({ n: 'Away / duty day', why: 'Shield is on: no rust, streak safe', stat: 'LUK', xp: 0, act: 'tab', data: 'data-tab="work"', done: true });
+  out.unshift({ n: 'Morning devotion: verse, reflection, prayer', why: 'The Morning Altar · WIS', stat: 'WIS', xp: 6, act: 'worship', data: '', done: dvDone() });
   { const fm = weekFam(), g = hearthGoal(); out.push({ n: `Family time this week (${Math.round(fm / 6) / 10}/${g / 60} h)`, why: 'Hearth · CHA + WIS · confirmed by your spouse', stat: 'CHA', xp: 15, act: 'tab', data: 'data-tab="train"', done: fm >= g }); }
   out.push({ n: 'Journal: one line about today', why: 'WIS', stat: 'WIS', xp: 8, act: 'journal', done: did('journal') });
   return out;
@@ -1381,7 +1439,7 @@ function briefingClips() {
   const ym = t.slice(0, 7); if (allQuests().some(q => q.boss && qs(q.id).status !== 'done' && (qs(q.id).due || q.due) === ym)) c.push('mb_boss');
   if (P.wboss && !P.wboss.done) c.push('mb_weekly');
   if (P.world === 'jj') c.push('mb_main');
-  c.push('mb_end'); return c;
+  c.push('mb_end'); if (!dvDone()) c.push('dv_' + String(dvIndex(t)).padStart(2, '0')); return c;
 }
 let BRIEF = null;
 function playBriefing() {
@@ -1723,6 +1781,10 @@ document.addEventListener('click', e => {
     case 'undo': undoLog(d.id); break;
     case 'open8': location.href = '../'; break;
     case 'openmusic': location.href = '../music/'; break;
+    case 'dvplay': dvPlay(); break;
+    case 'dvamen': dvAmen(); break;
+    case 'dvtogether': proofSheet(actionSpec('praytogether')); break;
+    case 'worship': TAB = 'worship'; closeSheet(); render(); window.scrollTo(0, 0); break;
     case 'famlog': break;
     case 'newplayer': onboarding(true, 'local'); closeSheet(); break;
     case 'obgo': obGo(!!d.add, d.m); break;
