@@ -301,6 +301,7 @@ function vToday() {
     html += `<section class="card"><span class="chip">Rest day</span><h2 style="margin:8px 0 4px">${pd && pd.why ? 'Rest day ' + esc(pd.why) : 'Recover and come back stronger'}</h2><p class="muted">${next ? 'Next workout: ' + DAYS[next.getDay()] + ' — ' + esc(todayRoutine(next).name) : 'No days scheduled yet.'}</p><button class="btn big" style="margin-top:12px" data-act="pickstart">Train anyway</button></section>`;
   }
   html += `<div class="week" aria-label="This week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(ws); d.setDate(d.getDate() + i); const k = dkey(d), sch = todayRoutine(d); return `<div class="day ${k === dkey(now) ? 'today' : ''} ${doneDays.has(k) ? 'done' : ''} ${sch ? '' : 'rest'}">${DAYS[d.getDay()][0]}<span class="d">${d.getDate()}</span><span class="dot"></span></div>`; }).join('')}</div>`;
+  html += lqCard();
   html += dailyCard();
   html += `<button class="card list-btn row between" data-act="orset" style="display:flex;width:100%;text-align:left"><div><b>After a long case</b><p class="tiny muted">5 min for neck, upper back and low back</p></div><span class="chip">▶</span></button>`;
   tooHard().forEach(x => { html += `<div class="card row between"><div class="row"><div class="thumb">${art(x.prev.id)}</div><div><b>${esc(SLOT[x.slot].name)} feels too hard</b><p class="small muted">You rated the last two sessions hard and missed the rep range. Try ${esc(x.prev.name)} for a while.</p></div></div><button class="btn sm" data-act="setlevel" data-slot="${x.slot}" data-v="${x.prev.id}">Switch</button></div>`; });
@@ -1045,6 +1046,26 @@ function foodSheet() {
     save(); closeSheet(); render(); foodSheet();
   });
 }
+/* ============ Life Quest link: only workouts sent from here earn XP there ============ */
+const LQ_KEY = 'the8→lifequest·v1';
+function lqFnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
+function lqUnsent() { const since = Date.now() - 14 * 864e5; return S.sessions.filter(x => !x.lq && x.start >= since && (x.ex || []).some(e => (e.sets || []).length)); }
+function lqSend(list) {
+  let box = null; try { box = JSON.parse(localStorage.getItem('lq.inbox.v1') || 'null'); } catch (e) { }
+  box = box && Array.isArray(box.items) ? box : { v: 1, items: [] };
+  for (const x of list) {
+    const body = { id: x.id, start: x.start, dur: x.dur, name: x.name || 'Workout', test: !!x.test, ex: (x.ex || []).map(e => ({ v: e.v, sets: (e.sets || []).map(st => { const o = {}; for (const k of ['r', 's', 'w', 't']) if (st[k] != null) o[k] = st[k]; return o; }) })) };
+    box.items = box.items.filter(i => i.id !== x.id).concat(Object.assign({}, body, { sig: lqFnv(LQ_KEY + JSON.stringify(body)) }));
+    x.lq = Date.now();
+  }
+  box.items = box.items.slice(-60);
+  try { localStorage.setItem('lq.inbox.v1', JSON.stringify(box)); } catch (e) { }
+  save();
+}
+function lqCard() {
+  const n = lqUnsent().length; if (!n) return '';
+  return `<section class="card" style="border-color:#d4a64a;background:linear-gradient(90deg,#2a2112,var(--card,#1b1e24))"><h3>⚔ Life Quest</h3><p class="small">${n} workout${n > 1 ? 's' : ''} not sent yet. Only workouts sent from The 8 earn STR there.</p><button class="btn pri" data-act="lqsend">Send to Life Quest</button></section>`;
+}
 function dailyCard() {
   const r = dayRec(), t = targets(); if (!t.protLo) return '';
   const bar = (v, max, lbl) => `<div class="mbar"><i style="width:${Math.min(100, Math.round(v / max * 100))}%"></i></div>`;
@@ -1412,6 +1433,7 @@ function logSet(value) {
   coachHalt();
   const p = cur(), v = curV();
   const st = v.type === 'time' ? { s: Math.round(value) } : { r: Math.round(value) };
+  st.t = Date.now() - P.started;
   if (v.load) { st.w = P.w || 0; S.weights[v.id] = P.w || 0; }
   cur().log.push(st); P.set++; P.rate = [P.i, cur().log.length - 1];
   if (isTest() && v.id === 'pullup' && st.r === 0 && hasEquip(VAR['dead-hang'])) P.plan.splice(P.i + 1, 0, { kind: 'test', slot: 'pullup', vid: 'dead-hang', sets: 1, rest: 60, log: [] });
@@ -1546,12 +1568,14 @@ function finishWorkout() {
     ${ready.length ? `<section class="card" style="border-color:var(--accent)"><h3>Ready to level up</h3>${ready.map(x => `<div class="setrow"><span>${esc(SLOT[x.slot].name)}: ${x.kind === 'level' ? esc(x.next.name) : '+' + S.settings.inc + unit()}</span><button class="btn pri sm" data-act="levelup" data-slot="${x.slot}">Apply</button></div>`).join('')}</section>` : ''}
     <section class="card">${ex.map(e => { const v = VAR[e.v] || { type: 'reps' }; return `<div class="setrow" style="min-height:0;padding:8px 0"><span>${esc(e.n)}</span><span class="small muted">${e.sets.map(st => setText(v, st)).join(', ') || 'skipped'}</span></div>`; }).join('')}</section>
     ${logged ? '' : '<p class="muted small" style="text-align:center">Nothing was logged, so this one was not saved.</p>'}
+    ${logged ? `<button class="btn big" style="border-color:#d4a64a;color:#f2c94c" data-act="lqsend" data-s="${sess.id}">⚔ Send to Life Quest</button><button class="btn" style="margin-top:6px" data-act="lqsend" data-s="${sess.id}" data-go="1">Send and open Life Quest</button>` : ''}
     <button class="btn pri big" data-act="pdone">Done</button></div>`;
   wakeOff();
 }
 
 /* ============ actions ============ */
 const A = {
+  lqsend: el => { const one = el.dataset.s; const list = one ? S.sessions.filter(x => x.id === one) : lqUnsent(); if (!list.length) return; lqSend(list); if (el.dataset.go) { location.href = 'quest/'; return; } toast(`Sent ${list.length} workout${list.length > 1 ? 's' : ''} to Life Quest`); const y = window.scrollY; render(); window.scrollTo(0, y); el.disabled = true; el.textContent = '✓ Sent to Life Quest'; },
   setup: () => setupSheet(1),
   food: () => foodSheet(),
   water: el => { const r = dayRec(); r.water = Math.max(0, (r.water || 0) + +el.dataset.d); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },

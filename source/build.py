@@ -23,7 +23,7 @@ for f in files[1:]: _h.update(open(f'{dist}/{f}','rb').read())  # every cached f
 h=_h.hexdigest()[:10]
 open(f'{dist}/sw.js','w').write(f"""const C='the8-{h}';const F={json.dumps(files)};
 self.addEventListener('install',e=>{{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))}});
-self.addEventListener('activate',e=>{{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))}});
+self.addEventListener('activate',e=>{{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('the8-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))}});
 const slow=u=>/\\/(audio|vendor|model|figs)\\/|icon-/.test(u);
 self.addEventListener('fetch',e=>{{const r=e.request;if(r.method!=='GET')return;const u=r.url;
  if(slow(u)){{e.respondWith(caches.match(r,{{ignoreSearch:true}}).then(x=>x||fetch(r).then(res=>{{if(res.ok){{const cp=res.clone();caches.open(C).then(c=>c.put(r,cp))}}return res}})));return}}

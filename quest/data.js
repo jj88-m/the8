@@ -17,16 +17,16 @@ window.GAME = (() => {
     // INT
     { id: 'read', cat: 'Study', n: 'Chapter read', xp: { INT: 30 }, book: true, how: 'read' },
     { id: 'listen', cat: 'Study', n: 'Chapter listened to', xp: { INT: 20 }, book: true, how: 'listen' },
-    { id: 'cards', cat: 'Study', n: 'Flashcard session (≥15 min)', xp: { INT: 8 } },
-    { id: 'obsidian', cat: 'Study', n: 'Obsidian Study Brain note', xp: { INT: 5, WIS: 2 } },
-    { id: 'paper', cat: 'Study', n: 'Journal article / guideline read', xp: { INT: 12 } },
-    { id: 'ai', cat: 'Study', n: 'AI-engineer course module', xp: { INT: 25 } },
-    { id: 'aicode', cat: 'Study', n: 'Capstone build session (OB-GYN LLM)', xp: { INT: 15, WIS: 3 } },
+    { id: 'cards', tm: 15, cat: 'Study', n: 'Flashcard session (≥15 min)', xp: { INT: 8 } },
+    { id: 'obsidian', tm: 10, cat: 'Study', n: 'Obsidian Study Brain note', xp: { INT: 5, WIS: 2 } },
+    { id: 'paper', tm: 15, cat: 'Study', n: 'Journal article / guideline read', xp: { INT: 12 } },
+    { id: 'ai', tm: 30, cat: 'Study', n: 'AI-engineer course module', xp: { INT: 25 } },
+    { id: 'aicode', tm: 30, cat: 'Study', n: 'Capstone build session (OB-GYN LLM)', xp: { INT: 15, WIS: 3 } },
     // DEX
-    { id: 'suture', cat: 'Surgeon’s hands', n: 'Suture pad drill (15 min)', xp: { DEX: 15 } },
-    { id: 'knots', cat: 'Surgeon’s hands', n: 'Knot-tying drill (one- and two-hand ties)', xp: { DEX: 12 } },
-    { id: 'lapbox', cat: 'Surgeon’s hands', n: 'Lap box session (peg transfer, cutting, knots)', xp: { DEX: 18, AGI: 2 } },
-    { id: 'nondom', cat: 'Surgeon’s hands', n: 'Non-dominant hand drill (needle holder, chopsticks)', xp: { DEX: 10 } },
+    { id: 'suture', tm: 15, cat: 'Surgeon’s hands', n: 'Suture pad drill (15 min)', xp: { DEX: 15 } },
+    { id: 'knots', tm: 10, cat: 'Surgeon’s hands', n: 'Knot-tying drill (one- and two-hand ties)', xp: { DEX: 12 } },
+    { id: 'lapbox', tm: 20, cat: 'Surgeon’s hands', n: 'Lap box session (peg transfer, cutting, knots)', xp: { DEX: 18, AGI: 2 } },
+    { id: 'nondom', tm: 10, cat: 'Surgeon’s hands', n: 'Non-dominant hand drill (needle holder, chopsticks)', xp: { DEX: 10 } },
     { id: 'surgery', cat: 'Surgeon’s hands', n: 'Real surgery performed', xp: { DEX: 10, WIS: 3 }, g: 20 },
     // music → DEX (+CHA for voice/performing)
     { id: 'piano', cat: 'Bard', n: 'Piano practice (per 10 min)', xp: { DEX: 6 }, min: 10 },
@@ -37,14 +37,14 @@ window.GAME = (() => {
     { id: 'voice', cat: 'Bard', n: 'Voice practice (per 10 min)', xp: { CHA: 4, VIT: 1 }, min: 10 },
     { id: 'perform', cat: 'Bard', n: 'Played or sang for someone', xp: { CHA: 15, DEX: 5 } },
     // AGI
-    { id: 'rope', cat: 'Agility', n: 'Jump rope (10 min)', xp: { AGI: 12, VIT: 2 } },
-    { id: 'ladder', cat: 'Agility', n: 'Agility ladder / cone footwork (15 min)', xp: { AGI: 15 } },
-    { id: 'sprint', cat: 'Agility', n: 'Sprints or shuttle runs', xp: { AGI: 15, STR: 3 } },
-    { id: 'balance', cat: 'Agility', n: 'Balance / single-leg work', xp: { AGI: 8 } },
-    { id: 'sport', cat: 'Agility', n: 'Sport (badminton, basketball, swim…)', xp: { AGI: 15, VIT: 3 } },
+    { id: 'rope', tm: 10, cat: 'Agility', n: 'Jump rope (10 min)', xp: { AGI: 12, VIT: 2 } },
+    { id: 'ladder', tm: 15, cat: 'Agility', n: 'Agility ladder / cone footwork (15 min)', xp: { AGI: 15 } },
+    { id: 'sprint', tm: 15, cat: 'Agility', n: 'Sprints or shuttle runs', xp: { AGI: 15, STR: 3 } },
+    { id: 'balance', tm: 10, cat: 'Agility', n: 'Balance / single-leg work', xp: { AGI: 8 } },
+    { id: 'sport', tm: 30, cat: 'Agility', n: 'Sport (badminton, basketball, swim…)', xp: { AGI: 15, VIT: 3 } },
     // STR (manual, when not from The 8)
-    { id: 'lift', cat: 'Strength', n: 'Workout outside The 8', xp: { STR: 25, VIT: 3 } },
-    { id: 'rig', cat: 'Strength', n: 'Session on the backyard rig', xp: { STR: 20 } },
+    { id: 'lift', tm: 30, cat: 'Strength', n: 'Workout outside The 8', xp: { STR: 25, VIT: 3 } },
+    { id: 'rig', tm: 30, cat: 'Strength', n: 'Session on the backyard rig', xp: { STR: 20 } },
     // CHA
     { id: 'teach', cat: 'Charisma', n: 'Taught residents / interns', xp: { CHA: 15, INT: 3 } },
     { id: 'talk', cat: 'Charisma', n: 'Lecture or talk given', xp: { CHA: 40, INT: 10 } },
@@ -54,15 +54,12 @@ window.GAME = (() => {
     { id: 'groom', cat: 'Charisma', n: 'Haircut / grooming / new clothes', xp: { CHA: 5 } },
     // Family
     { id: 'date', cat: 'Family', n: 'Date with spouse', xp: { CHA: 12, WIS: 4, VIT: 2 } },
-    { id: 'child', cat: 'Family', n: 'Quality time with your child (30 min+)', xp: { WIS: 6, CHA: 6 } },
+    { id: 'child', tm: 30, cat: 'Family', n: 'Quality time with your child (30 min+)', xp: { WIS: 6, CHA: 6 } },
     // VIT (manual — The 8 fills these automatically)
-    { id: 'sleep', cat: 'Vitality', n: 'Slept 7+ hours', xp: { VIT: 10 } },
-    { id: 'steps', cat: 'Vitality', n: '8,000+ steps', xp: { VIT: 10, AGI: 2 } },
     { id: 'protein', cat: 'Vitality', n: 'Hit protein target', xp: { VIT: 6, STR: 2 } },
     { id: 'water', cat: 'Vitality', n: 'Hit water target', xp: { VIT: 4 } },
     // WIS
-    { id: 'journal', cat: 'Wisdom', n: 'Journal reflection', xp: { WIS: 8 } },
-    { id: 'plan', cat: 'Wisdom', n: 'Planned tomorrow', xp: { WIS: 4 } },
+    { id: 'plan', tm: 5, cat: 'Wisdom', n: 'Planned tomorrow', xp: { WIS: 4 } },
     // Work → Gold
     { id: 'clinic', cat: 'Work', n: 'Clinic / OPD day', xp: { CHA: 3 }, g: 60 },
     { id: 'cs', cat: 'Work', n: 'Delivery or CS handled', xp: { DEX: 4 }, g: 15 },

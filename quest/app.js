@@ -76,48 +76,51 @@ let EXD = null; // exercise ladder from The 8 (optional)
 const LADDER = { pullup: ['dead-hang', 'scap-pull', 'neg-pullup', 'assisted-pullup', 'pullup', 'weighted-pullup'], row: ['bent-row', 'inv-row', 'fe-row', 'db-row'], pushup: ['incline-pushup', 'knee-pushup', 'pushup', 'deficit-pushup', 'decline-pushup'], dip: ['bench-dip', 'dip-hold', 'neg-dip', 'dip', 'weighted-dip'], pike: ['incline-pike', 'pike-pushup', 'elevated-pike', 'wall-hs'], squat: ['box-squat', 'squat', 'goblet-squat', 'tempo-squat'], split: ['supported-split', 'split-squat', 'db-split', 'bulgarian'], rdl: ['hip-hinge', 'kb-rdl', 'sl-rdl'] };
 const ladderPos = (slot, vid) => { const l = LADDER[slot] || []; const i = l.indexOf(vid); return i < 0 ? (vid === 'db-press' ? 3 : 1) : i + 1; };
 
+/* The 8 → Life Quest: only workouts JJ sends with "Send to Life Quest" in The 8 (signed, with set timestamps) count. */
+const LQ_KEY = 'the8→lifequest·v1';
+function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
+function checkWorkout(w) { // plausibility: returns '' when fine, else the reason
+  const sets = (w.ex || []).flatMap(e => (e.sets || []).map(x => Object.assign({ v: e.v }, x)));
+  if (!sets.length) return 'no sets';
+  if (w.start > Date.now() + 6e4 || w.start < Date.now() - 14 * 864e5) return 'date out of range';
+  if (w.dur < sets.length * 20) return 'too short for the number of sets';
+  if (sets.some(x => (x.r || 0) > 80 || (x.s || 0) > 600 || (x.w || 0) > 120)) return 'impossible numbers';
+  const ts = sets.map(x => x.t).filter(t => t != null).sort((a, b) => a - b);
+  for (let k = 1; k < ts.length; k++) if (ts[k] - ts[k - 1] < 8000) return 'sets logged too fast';
+  return '';
+}
 function importThe8(quiet) {
   if (!P || !P.linkThe8) return null;
-  const s = the8(); if (!s) return null;
-  const got = { sessions: 0, xp: {}, gold: 0, days: 0 };
-  const add = (stat, v) => { got.xp[stat] = (got.xp[stat] || 0) + v; };
-  // workouts → STR (+VIT/AGI by type)
-  for (const ss of s.sessions || []) {
-    if (P.imported.s[ss.id]) continue;
-    P.imported.s[ss.id] = 1;
-    if (ss.start < P.created - 30 * 864e5) continue; // don't flood with ancient history
-    const sets = (ss.ex || []).reduce((a, e) => a + (e.sets || []).length, 0);
-    const reps = (ss.ex || []).reduce((a, e) => a + (e.sets || []).reduce((b, x) => b + (x.r || 0), 0), 0);
-    const xp = { STR: Math.round(15 + sets * 2 + reps * 0.1), VIT: 3 };
-    if (ss.test) xp.STR += 20;
-    gain(xp, { a: 'the8', n: (ss.name || 'Workout') + ` · ${sets} sets`, t: ss.start, src: 'The 8' });
-    got.sessions++; Object.entries(xp).forEach(([k, v]) => add(k, v));
+  const got = { sessions: 0, rejected: 0 };
+  let inbox = null; try { inbox = JSON.parse(localStorage.getItem('lq.inbox.v1') || 'null'); } catch (e) { }
+  for (const w of (inbox && inbox.items) || []) {
+    if (P.imported.s[w.id]) continue;
+    P.imported.s[w.id] = 1;
+    const { sig, ...body } = w;
+    if (sig !== fnv(LQ_KEY + JSON.stringify(body))) { got.rejected++; continue; }
+    const why = checkWorkout(w); if (why) { got.rejected++; P.log.push({ id: uid('x'), t: Date.now(), a: 'reject', n: `The 8 workout not accepted (${why})`, xp: {} }); continue; }
+    const sets = (w.ex || []).reduce((a, e) => a + (e.sets || []).length, 0);
+    const reps = (w.ex || []).reduce((a, e) => a + (e.sets || []).reduce((b, x) => b + (x.r || 0), 0), 0);
+    const xp = { STR: Math.round(15 + sets * 2 + reps * 0.1), VIT: 5 }; if (w.test) xp.STR += 20;
+    gain(xp, { a: 'the8', n: `${w.name || 'Workout'} · ${sets} sets · ${Math.round(w.dur / 60)} min`, t: w.start, src: 'The 8', proof: 'the8' });
+    got.sessions++;
   }
-  // daily records → VIT
-  for (const [k, r] of Object.entries(s.day || {})) {
-    if (k >= dkey()) continue; // only finished days
-    if (P.imported.d[k] || daysBetween(k, dkey()) > 14) continue;
-    P.imported.d[k] = 1;
-    const xp = {};
-    if (r.sleep >= 7) xp.VIT = (xp.VIT || 0) + 10;
-    if (r.steps >= 8000) { xp.VIT = (xp.VIT || 0) + 10; xp.AGI = 2; }
-    if (r.prot && s.profile && r.prot >= (s.profile.protLo || 1) * (lastKg(s) || 60)) { xp.VIT = (xp.VIT || 0) + 6; xp.STR = 2; }
-    if (Object.keys(xp).length) { gain(xp, { a: 'the8day', n: 'Day record (sleep/steps/protein)', t: new Date(k + 'T20:00').getTime(), src: 'The 8', day: k }); got.days++; Object.entries(xp).forEach(([kk, v]) => add(kk, v)); }
-  }
-  // duty days from The 8 calendar → Gold + decay shield
-  for (const [k, t] of Object.entries(s.cal || {})) {
-    if (t !== 'duty' && t !== 'away') continue;
-    P.shield[k] = t;
-    if (t === 'duty' && k < dkey() && !(P.duty && P.duty[k]) && !P.imported.d['cal' + k] && daysBetween(k, dkey()) <= 40) {
-      P.imported.d['cal' + k] = 1; P.gold += 120; P.goldEarned += 120; got.gold += 120;
-      P.log.push({ id: uid('x'), t: new Date(k + 'T08:00').getTime(), a: 'dutyday', n: 'Duty day (from The 8 calendar)', xp: {}, g: 120, src: 'The 8' });
-    }
-  }
-  if (!quiet && (got.sessions || got.days || got.gold)) {
-    const parts = [got.sessions && `${got.sessions} workout${got.sessions > 1 ? 's' : ''}`, got.days && `${got.days} day record${got.days > 1 ? 's' : ''}`, got.gold && `${got.gold} Gold from duty`].filter(Boolean);
-    setTimeout(() => toast('Imported from The 8: ' + parts.join(', ')), 600);
-  }
-  return got;
+  const s = the8();
+  if (s) for (const [k, t] of Object.entries(s.cal || {})) if ((t === 'duty' || t === 'away') && !P.shield[k]) P.shield[k] = t; // shield only — pay comes from the Work tab
+  if (!quiet && (got.sessions || got.rejected)) setTimeout(() => toast(`From The 8: ${got.sessions} workout${got.sessions === 1 ? '' : 's'} added${got.rejected ? `, ${got.rejected} not accepted` : ''}`), 600);
+  return got.sessions || got.rejected ? got : null;
+}
+/* Apple Health via iPhone Shortcut: opens …/quest/#health=steps=9000&sleep=7.2&date=YYYY-MM-DD */
+function importHealth(q) {
+  const p = Object.fromEntries(q.split('&').map(x => x.split('=')).map(([k, v]) => [k, decodeURIComponent(v || '')]));
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : dkey(new Date(Date.now() - 864e5));
+  if (daysBetween(day, dkey()) > 2 || day > dkey()) return toast('Health data must be from today or the last 2 days');
+  P.health = P.health || {}; if (P.health[day]) return toast('Health data for ' + day + ' already added');
+  const steps = +p.steps || 0, sleep = +p.sleep || 0, xp = {};
+  if (sleep >= 7) xp.VIT = 10; if (steps >= 8000) { xp.VIT = (xp.VIT || 0) + 10; xp.AGI = 2; } if (steps >= 12000) xp.VIT += 5;
+  P.health[day] = { steps, sleep };
+  gain(xp, { a: 'health', n: `Apple Health ${day}: ${fmt(steps)} steps, ${sleep} h sleep`, day, proof: 'health' });
+  save(); toast(`❤ Health: ${fmt(steps)} steps, ${sleep} h sleep${Object.keys(xp).length ? ' → ' + Object.entries(xp).map(([k, v]) => `+${v} ${k}`).join(' ') : ''}`);
 }
 const lastKg = s => { const b = (s.body || []).filter(x => x.kg).sort((a, b) => a.d < b.d ? 1 : -1)[0]; return b ? b.kg : null; };
 function latestBody(k) {
@@ -224,7 +227,7 @@ function tick() {
   // streak breaks if yesterday had nothing (and wasn't shielded)
   if (P.streak.last && P.streak.last < addDays(today, -1)) {
     let gap = false; for (let x = addDays(P.streak.last, 1); x < today; x = addDays(x, 1)) if (!P.shield[x]) gap = true;
-    if (gap) P.streak.cur = 0;
+    if (gap) { let miss = 0; for (let x = addDays(P.streak.last, 1); x < today; x = addDays(x, 1)) if (!P.shield[x]) miss++; if ((P.freeze || 0) >= miss && P.streak.cur > 0) { P.freeze -= miss; for (let x = addDays(P.streak.last, 1); x < today; x = addDays(x, 1)) if (!P.shield[x]) P.shield[x] = 'freeze'; setTimeout(() => toast(`🧊 ${miss} streak freeze${miss > 1 ? 's' : ''} used — streak saved`), 800); } else P.streak.cur = 0; }
   }
 }
 function rustRisk(s) {
@@ -248,7 +251,7 @@ function allQuests() {
 function lines() {
   const L = P.world === 'jj' ? G.LINES.slice() : G.LINES.filter(l => l.id === 'family');
   const extra = [...new Set(P.custom.map(q => q.line))].filter(id => !L.find(l => l.id === id));
-  extra.forEach(id => L.push({ id, n: ({ study: 'Scholar’s Path', bard: 'The Bard', coin: 'Merchant’s Road', vit: 'Vitality', career: 'Career', adv: 'Adventure', body: 'Iron Body', family: 'Hearth & Home', mine: 'My Quests' })[id] || id, kind: 'side', ic: '⚑', stat: 'INT', d: '' }));
+  extra.forEach(id => { const gt = id.startsWith('g:') && (P.goalTabs || []).find(t => t.id === id.slice(2)); if (gt) { L.push({ id, n: gt.ic + ' ' + gt.n + ' goals', kind: 'side', ic: gt.ic, stat: gt.st || 'WIS', d: '' }); return; } L.push({ id, n: ({ study: 'Scholar’s Path', bard: 'The Bard', coin: 'Merchant’s Road', vit: 'Vitality', career: 'Career', adv: 'Adventure', body: 'Iron Body', family: 'Hearth & Home', mine: 'My Quests' })[id] || id, kind: 'side', ic: '⚑', stat: 'INT', d: '' }); });
   return L;
 }
 const qs = id => (P.quests[id] = P.quests[id] || { status: 'open', steps: [], notes: '', scores: [] });
@@ -366,7 +369,8 @@ function celebrate(kind, title, body, q) {
 
 function render() {
   if (!P) return onboarding();
-  tick(); initWork(); payWork(); checkAuto(); checkAch(); save();
+  initProfile(); tick(); initWork(); payWork(); checkAuto(); weeklyBoss(); checkAch(); save();
+  if (!P.tour && !$('#sheet.on')) setTimeout(() => { if (!P.tour && !$('#sheet.on')) tourSheet(0); }, 400);
   document.documentElement.style.setProperty('--hue', P.hue);
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   const v = $('#view');
@@ -394,6 +398,10 @@ function avatarSVG(sv, lv, hue, size = 150) {
   <circle cx="60" cy="34" r="15" fill="#3a3f4d" stroke="#c9a54a" stroke-width="1"/>
   <path d="M46 30 Q60 14 74 30 Q66 22 60 23 Q54 22 46 30Z" fill="#11131a"/>
   ${crown ? `<path d="M48 20 L52 10 L56 18 L60 7 L64 18 L68 10 L72 20Z" fill="#f2c94c" stroke="#8a6a1c" stroke-width=".7"/>` : ''}
+  ${sv.DEX >= 10 ? `<path d="M45 27 Q60 12 75 27 Q75 22 60 19 Q45 22 45 27Z" fill="#2fd3c0" opacity=".9"/><path d="M47 25 Q60 17 73 25" stroke="#1a8f82" stroke-width="1" fill="none"/>` : ''}
+  ${sv.DEX >= 25 ? `<circle cx="54" cy="35" r="3.2" fill="#0b0d12" stroke="#bcd8ff" stroke-width="1.2"/><circle cx="66" cy="35" r="3.2" fill="#0b0d12" stroke="#bcd8ff" stroke-width="1.2"/><path d="M57 35h6" stroke="#bcd8ff" stroke-width="1"/>` : ''}
+  ${sv.WIS >= 10 ? `<path d="M50 50 Q48 70 58 74 Q66 76 68 66" stroke="#9aa3b5" stroke-width="1.6" fill="none"/><circle cx="68" cy="64" r="3" fill="#c0c7d6"/>` : ''}
+  ${sv.DEX >= 50 ? `<circle cx="30" cy="93" r="5" fill="#2fd3c0" opacity=".35"/><circle cx="90" cy="93" r="5" fill="#2fd3c0" opacity=".35"/>` : ''}
   ${book ? `<rect x="86" y="86" width="14" height="17" rx="1.5" fill="#3e9bff" stroke="#bcd8ff" stroke-width=".8" transform="rotate(-12 93 94)"/>` : ''}
   ${rings ? `<path d="M24 92 L18 112" stroke="#2fd3c0" stroke-width="2"/><circle cx="17" cy="114" r="2.5" fill="none" stroke="#2fd3c0" stroke-width="1.2"/>` : ''}
   </svg>`;
@@ -424,14 +432,16 @@ function viewHero() {
       ${avatarSVG(sv, lv, P.hue, 110)}
       <div class="hero-id">
         <div class="tiny muted">${esc(P.title || G.TREES[topStat(sv)][Math.max(0, treeTier(topStat(sv), sv[topStat(sv)]) - 1)] || 'Adventurer')}</div>
-        <h1>${esc(P.name)}</h1>
+        <h1 data-act="profile">${esc(P.name)}</h1>${P.profile && P.profile.occupation ? `<div class="tiny muted">${esc(P.profile.occupation)}${ageOf(P.profile.birth) ? ' · ' + ageOf(P.profile.birth) : ''}</div>` : ''}
         <div class="cls">Lv ${lv} · ${heroClass(sv)}</div>
         <div class="xpbar"><i style="width:${clamp((tx - lo) / (hi - lo) * 100, 0, 100)}%"></i></div>
         <div class="tiny muted">${fmt(tx - lo)} / ${fmt(hi - lo)} XP to Lv ${lv + 1}</div>
-        <div class="chips"><span class="chip gold">🪙 ${fmt(P.gold)} G</span><span class="chip">🔥 ${P.streak.cur}-day streak</span>${shield ? `<span class="chip shield">🛡 ${shield === 'duty' ? 'Duty' : 'Away'} shield</span>` : ''}</div>
+        <div class="chips"><span class="chip gold">🪙 ${fmt(P.gold)} G</span><span class="chip">🔥 ${P.streak.cur}-day streak</span>${P.freeze ? `<span class="chip">🧊 ${P.freeze} freeze</span>` : ''}${shield ? `<span class="chip shield">🛡 ${shield === 'duty' ? 'Duty' : 'Away'} shield</span>` : ''}</div>
       </div>
     </div>
   </section>
+  ${witnessBanner()}
+  ${new Date().getHours() < 12 || BRIEF ? `<button class="card brief" data-act="brief"><b>${BRIEF ? '⏹ Stop briefing' : P.briefed === t ? '▶ Replay morning briefing' : '▶ Morning briefing'}</b><span class="tiny muted">${P.duty && P.duty[t] ? 'Duty day at ' + esc(placeById(P.duty[t].h)?.n || 'the hospital') : 'Narrated by Heart: duty, rust, streak, bosses'}</span></button>` : ''}
   ${!fortuneDone ? `<button class="card fortune" data-act="fortune"><b>☘ Daily fortune</b><span class="tiny muted">Roll for LUK and a little Gold</span></button>` : ''}
   ${raidDay && !raidDone ? `<button class="card raid" data-act="raid"><b>⚔ Weekly raid is open</b><span class="tiny muted">5-minute review of your week → WIS + LUK</span></button>` : ''}
   ${nm ? `<section class="card main-q" data-act="quest" data-q="${nm.id}">
@@ -441,6 +451,7 @@ function viewHero() {
     <div class="tiny muted">${nm.due ? 'Target ' + monthName(nm.due) + ' · ' : ''}${countdown()}</div>
     ${reqChips(nm, sv)}
   </section>` : ''}
+  ${P.wboss ? `<section class="card wboss ${P.wboss.done ? 'done' : ''}"><div class="tiny" style="color:${ST[P.wboss.stat].c}">WEEKLY BOSS · ${P.wboss.stat}</div><h3>👹 ${esc(P.wboss.title)}</h3><div class="hp"><i style="width:${P.wboss.done ? 0 : 100 - Math.min(P.wboss.have, P.wboss.need) / P.wboss.need * 100}%"></i><span>${P.wboss.done ? 'Defeated' : `${Math.min(P.wboss.have, P.wboss.need)} / ${P.wboss.need} hits`}</span></div><div class="tiny muted">Hit it with ${P.wboss.need} proven ${ST[P.wboss.stat].n} actions this week → +60 ${P.wboss.stat} +5 LUK +50 G</div></section>` : ''}
   <section class="card">
     <h2>Today’s quests</h2>
     ${daily.map(d => `<button class="daily ${d.done ? 'done' : ''}" data-act="${d.act}" ${d.data || ''}><span class="dic" style="color:${ST[d.stat].c}">${ST[d.stat].ic}</span><span><b>${esc(d.n)}</b><span class="tiny muted">${esc(d.why)}</span></span><span class="tiny" style="color:${ST[d.stat].c}">${d.done ? '✓' : '+' + d.xp}</span></button>`).join('')}
@@ -480,7 +491,7 @@ function suggestions(sv) {
   const map = { STR: ['the8', 'Workout in The 8', 25], DEX: ['suture', 'Suture pad drill (15 min)', 15], AGI: ['rope', 'Jump rope (10 min)', 12], CHA: ['teach', 'Teach or mentor someone', 15], WIS: ['journal', 'Journal reflection', 8], INT: ['cards', 'Flashcards (15 min)', 8] };
   if (!shield) { const m = map[pick]; if (m) out.push({ n: m[1], why: rust.includes(pick) ? `${pick} is ${rustRisk(pick) === 'rusting' ? 'rusting' : 'about to rust'}` : `${pick} is your weakest stat`, stat: pick, xp: m[2], act: m[0] === 'the8' ? 'open8' : 'log', data: `data-a="${m[0]}"`, done: m[0] === 'the8' ? P.log.some(x => x.src === 'The 8' && x.a === 'the8' && dkey(new Date(x.t)) === today) : did(m[0]) }); }
   if (P.world === 'jj' && !shield) out.push({ n: 'One instrument, 10 minutes', why: 'Bard · DEX', stat: 'DEX', xp: 6, act: 'log', data: 'data-a="piano"', done: ['piano', 'guitar', 'uke', 'drums', 'violin', 'voice'].some(did) });
-  out.push({ n: shield ? 'Sleep 7+ hours after duty' : 'Sleep 7+ hours', why: 'VIT · auto from The 8', stat: 'VIT', xp: 10, act: 'log', data: 'data-a="sleep"', done: did('sleep') });
+  out.push({ n: shield ? 'Sleep 7+ hours after duty' : 'Sleep 7+ h and 8,000 steps', why: 'VIT · sent from Apple Health (Shortcut)', stat: 'VIT', xp: 20, act: 'tab', data: 'data-tab="more"', done: !!(P.health && (P.health[today] || P.health[addDays(today, -1)])) });
   const dt = P.duty && P.duty[today];
   if (dt) { const hn = placeById(dt.h)?.n || 'hospital', ci = P.checkins.find(c => !c.end && c.place === dt.h) || P.checkins.some(c => c.place === dt.h && dkey(new Date(c.start)) === today); out.unshift({ n: `On duty at ${hn}`, why: ci ? 'Checked in — this shift is verified (+25% Gold)' : 'Check in there to verify the shift: +25% Gold, +5 LUK', stat: 'LUK', xp: dutyReward(dt).g, act: ci ? 'tab' : 'whereami', data: 'data-tab="work"', done: !!ci }); }
   else if (shield) out.unshift({ n: 'Away / duty day', why: 'Shield is on: no rust, streak safe', stat: 'LUK', xp: 0, act: 'tab', data: 'data-tab="work"', done: true });
@@ -495,8 +506,9 @@ function feed(n) {
 
 /* ---------- QUESTS ---------- */
 function viewQuests() {
-  const sv = stats();
-  return lines().filter(l => l.kind !== 'backup' || P.lines.mfm || true).map(l => {
+  const sv = stats(), seg = `<div class="seg"><button class="${WK.qview !== 'goals' ? 'on' : ''}" data-act="qview" data-v="quests">📜 Quests</button><button class="${WK.qview === 'goals' ? 'on' : ''}" data-act="qview" data-v="goals">🎯 Goals</button></div>`;
+  if (WK.qview === 'goals') return seg + viewGoals();
+  return seg + lines().filter(l => l.kind !== 'backup' || P.lines.mfm || true).map(l => {
     const Qs = allQuests().filter(q => q.line === l.id);
     const done = Qs.filter(q => qs(q.id).status === 'done').length;
     const open = OPEN_LINE === l.id, sleeping = l.kind === 'backup' && !P.lines.mfm;
@@ -547,8 +559,12 @@ function bossBox(q, st, locked) {
    ${st.status !== 'done' ? `<div class="row"><input type="number" inputmode="numeric" min="0" max="100" placeholder="Score %" id="bossScore" ${locked ? 'disabled' : ''}><button class="btn" data-act="boss" data-q="${q.id}" ${locked ? 'disabled' : ''}>⚔ Attack</button></div>` : ''}</div>`;
 }
 function attackBoss(id) {
-  const q = allQuests().find(x => x.id === id), st = qs(id), v = parseFloat($('#bossScore').value);
+  const q = allQuests().find(x => x.id === id), v = parseFloat($('#bossScore').value);
   if (!(v >= 0 && v <= 100)) return toast('Enter your score (0–100)');
+  proofSheet({ kind: 'boss', q: id, score: Math.round(v), title: `${q.t} — score ${Math.round(v)}%`, xp: v >= q.pass ? q.reward : { WIS: 10, INT: 5 }, g: v >= q.pass ? q.g || 0 : 0 });
+}
+function attackBossOld(id) {
+  const q = allQuests().find(x => x.id === id), st = qs(id), v = parseFloat($('#bossScore').value);
   st.scores = (st.scores || []).concat(Math.round(v));
   if (v >= q.pass) { complete(q, true); celebrate('boss', 'Boss defeated!', `${esc(q.t)} — ${v}% (pass ${q.pass}%)<br>${rewardTxt(q.reward, q.g)}`, q); }
   else { gain({ WIS: 10, INT: 5 }, { a: 'bossfail', n: `Retreated from ${q.t} (${v}%)` }); save(); say('boss_lose'); questSheet(id); toast(`Boss survives with ${100 - Math.max(...st.scores)}% HP. Study the gaps and try again (+10 WIS for the lesson).`); return; }
@@ -628,6 +644,11 @@ function testSheet(id) {
 }
 function saveTest(id) {
   const t = G.TESTS.find(x => x.id === id), v = parseFloat($('#tres').value); if (!(v >= 0)) return toast('Enter a result');
+  if (TOOLRES[id] != null && Math.abs(TOOLRES[id] - v) < 0.05) { delete TOOLRES[id]; closeSheet(); setPB(id, v, 'tool'); save(); render(); return; }
+  proofSheet({ kind: 'pb', t: id, v, title: `${t.n}: ${v} ${t.unit}`, xp: { [t.stat]: 25 } });
+}
+function saveTestOld(id) {
+  const t = G.TESTS.find(x => x.id === id), v = parseFloat($('#tres').value); if (!(v >= 0)) return toast('Enter a result');
   const pb = P.pbs[id], better = !pb || (t.lower ? v < pb.v : v > pb.v);
   const hist = (pb && pb.hist || []).concat({ v, t: Date.now() });
   P.pbs[id] = better ? { v, t: Date.now(), hist } : Object.assign(pb, { hist });
@@ -635,6 +656,178 @@ function saveTest(id) {
   if (better) say('pb');
   closeSheet(); save(); render(); toast(better ? `🏅 New personal best! +25 ${t.stat} XP` : `Logged. +8 ${t.stat} XP`);
 }
+
+/* ---------- PROOF: no self-reported XP ----------
+   Every reward needs proof: measured by an app (timer with the screen on, training-ground tools, GPS check-in, The 8, Study Hall),
+   a fresh photo/video (taken in the last 24 h), or a party witness. Nearby party members are asked first. */
+const PROOF_WINDOW = 24 * 3.6e6;
+let TOOLRES = {}; // values measured by in-app tools this session (test id → value)
+function actionSpec(id) {
+  const a = G.ACTIONS.find(x => x.id === id);
+  return { kind: 'xp', a: id, title: a.n, xp: a.xp, g: a.g || 0, per10: !!a.min, timer: a.tm || (a.min ? 10 : 0) };
+}
+function specReward(spec, mins) {
+  if (spec.kind !== 'xp') return { xp: spec.xp || {}, g: spec.g || 0 };
+  const n = spec.per10 ? Math.max(1, Math.floor((mins || 10) / 10)) : 1;
+  return { xp: Object.fromEntries(Object.entries(spec.xp || {}).filter(([, v]) => v).map(([s, v]) => [s, v * n])), g: (spec.g || 0) * (spec.per10 ? 1 : n) };
+}
+const proofLabel = v => v === 'tool' ? '🎯 measured' : v === 'the8' ? '💪 The 8' : v === 'health' ? '❤ Apple Health' : v === 'study' ? '📚 Study Hall' : v === 'timer' ? '⏱ timed' : v === 'photo' ? '📷 photo' : v === 'gps' ? '📍 GPS' : String(v || '').startsWith('witness') ? '👀 ' + v.replace('witness:', 'witnessed by ') : v || '';
+function applyClaim(spec, via) {
+  const tag = ` · ${proofLabel(via)}`;
+  switch (spec.kind) {
+    case 'xp': { const r = specReward(spec, spec.mins); const rec = gain(r.xp, { a: spec.a, n: spec.title + (spec.mins ? ` · ${spec.mins} min` : '') + tag, g: r.g, mins: spec.mins || 0, proof: via, pid: spec.pid }); toast(`${Object.entries(rec.xp).map(([s, v]) => `+${v} ${s}`).join(' ') || 'Daily cap reached'}${rec.g ? ` +${rec.g} G` : ''} (${proofLabel(via)})`); break; }
+    case 'quest': { const q = allQuests().find(x => x.id === spec.q); if (q) { qs(q.id).proof = via; complete(q); } break; }
+    case 'boss': { const q = allQuests().find(x => x.id === spec.q); if (q) bossResult(q, spec.score, via); break; }
+    case 'chap': { const b = P.books.find(x => x.id === spec.b); if (!b) break; b.done[spec.i]++; gain({ INT: spec.h === 'read' ? 30 : 20 }, { a: spec.h, n: `${b.n} ch ${spec.i + 1} — ${spec.h === 'read' ? 'read' : 'listened'} (pass ${b.done[spec.i]})${tag}`, proof: via }); break; }
+    case 'pb': setPB(spec.t, spec.v, via); break;
+    case 'income': { P.income.push({ d: dkey(), amt: spec.amt, src: spec.src, proof: via }); gain({ CHA: 5, WIS: 2 }, { a: 'income', n: `Income: ${spec.src} ₱${fmt(spec.amt)}${tag}`, g: Math.floor(spec.amt / 100), proof: via }); break; }
+    case 'duty': { const e = P.duty[spec.k]; if (e && !e.paid) payDuty(spec.k, e, via); break; }
+    case 'op': { const o = P.ops.find(x => x.id === spec.id); if (o && !o.paid) payOp(o, via); break; }
+  }
+  save(); render();
+}
+function proofSheet(spec) {
+  const r = specReward(spec, spec.per10 ? 10 : spec.mins);
+  const prev = `${Object.entries(r.xp).map(([s, v]) => `<b style="color:${ST[s].c}">+${v} ${s}</b>`).join(' ')}${r.g ? ` <b class="gold">+${r.g} G</b>` : ''}${spec.per10 ? ' per 10 min' : ''}`;
+  const pend = (P.pending || []).length;
+  sheet(`<h2>${esc(spec.title)}</h2><div class="small">${prev}</div>
+   <p class="tiny muted">Self-reported entries don’t count. Choose a proof:</p>
+   ${spec.timer ? `<button class="proof" data-act="pf-timer"><b>⏱ Do it now with the timer</b><span class="tiny muted">The app measures it. Counts only while Life Quest stays open on screen${spec.per10 ? '' : ` (at least ${spec.timer} min)`}.</span></button>` : ''}
+   ${spec.per10 ? `<label class="small">Minutes (for photo or witness)<input type="number" id="pf-min" value="20" inputmode="numeric"></label>` : ''}
+   <button class="proof" data-act="pf-photo"><b>📷 Photo or video proof</b><span class="tiny muted">Take it now (or pick one taken in the last 24 h) — e.g. your suture pad, the lap box screen, the score sheet.</span></button>
+   <input type="file" id="pf-file" accept="image/*,video/*" capture="environment" hidden>
+   <button class="proof" data-act="pf-witness" ${P.cloud ? '' : 'disabled'}><b>👀 Ask a witness</b><span class="tiny muted">${P.cloud ? 'Your party confirms it. Anyone near you right now is asked first.' : 'Join an online party first (Party tab).'}</span></button>
+   ${pend ? `<p class="tiny muted">${pend} claim${pend > 1 ? 's' : ''} waiting for a witness.</p>` : ''}`);
+  PF.spec = spec;
+  const f = $('#pf-file'); if (f) f.onchange = () => onProofFile(f.files[0]);
+}
+const PF = { spec: null };
+function pfMinutes() { const m = $('#pf-min'); return m ? clamp(Math.round(+m.value || 0), 1, 600) : 0; }
+/* timer proof */
+const TMR = { on: false, acc: 0, t0: 0, iv: 0, spec: null };
+function timerSheet(spec) {
+  TMR.spec = spec; TMR.acc = 0; TMR.on = false; clearInterval(TMR.iv);
+  sheet(`<h2>⏱ ${esc(spec.title)}</h2><div class="timer big"><span id="tmr">00:00</span></div>
+   <p class="tiny muted center" id="tmr-n">${spec.per10 ? 'Every 10 minutes counts.' : `Goal: ${spec.timer} min.`} The clock pauses if you leave the app.</p>
+   <div class="row center"><button class="btn big" data-act="tmr-go" id="tmr-b">Start</button><button class="btn ghost" data-act="tmr-done">Finish</button></div>`, 'center');
+}
+function tmrTick() { const ms = TMR.acc + (TMR.on ? performance.now() - TMR.t0 : 0), s = Math.floor(ms / 1000), e = $('#tmr'); if (e) e.textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; else clearInterval(TMR.iv); }
+function tmrToggle() { if (TMR.on) { TMR.acc += performance.now() - TMR.t0; TMR.on = false; $('#tmr-b').textContent = 'Resume'; } else { TMR.t0 = performance.now(); TMR.on = true; $('#tmr-b').textContent = 'Pause'; clearInterval(TMR.iv); TMR.iv = setInterval(tmrTick, 250); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden && TMR.on) { TMR.acc += performance.now() - TMR.t0; TMR.on = false; const b = $('#tmr-b'); if (b) b.textContent = 'Resume'; } });
+function tmrDone() {
+  if (TMR.on) tmrToggle(); clearInterval(TMR.iv);
+  const mins = Math.floor(TMR.acc / 60000), sp = TMR.spec;
+  if (sp.per10 ? mins < 10 : mins < sp.timer) { toast(`Only ${mins} min counted — ${sp.per10 ? 10 : sp.timer} min needed. Keep going or resume later.`); return; }
+  closeSheet(); applyClaim(Object.assign({}, sp, { mins }), 'timer');
+}
+/* photo / video proof */
+function pfPhoto() { const f = $('#pf-file'); f.value = ''; f.click(); }
+async function onProofFile(file) {
+  if (!file) return;
+  const age = Date.now() - (file.lastModified || 0);
+  if (!(age >= -5 * 60000 && age <= PROOF_WINDOW)) return toast('That photo/video is older than 24 hours. Take a new one.');
+  const spec = Object.assign({}, PF.spec, PF.spec.per10 ? { mins: pfMinutes() } : {});
+  const pid = uid('pf'); spec.pid = pid;
+  try { const th = await makeThumb(file); await proofStore(pid, { t: Date.now(), title: spec.title, thumb: th, type: file.type }); } catch (e) { }
+  closeSheet(); applyClaim(spec, 'photo');
+}
+function makeThumb(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), draw = (src, w, h) => { const c = document.createElement('canvas'), k = Math.min(1, 320 / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.6)); };
+    if (file.type.startsWith('video')) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.src = url; v.onloadeddata = () => { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); }; v.onseeked = () => draw(v, v.videoWidth, v.videoHeight); v.onerror = rej; }
+    else { const i = new Image(); i.onload = () => draw(i, i.naturalWidth, i.naturalHeight); i.onerror = rej; i.src = url; }
+  });
+}
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open('lifequest', 1); r.onupgradeneeded = () => r.result.createObjectStore('proofs'); r.onsuccess = () => res(r.result); r.onerror = rej; }); }
+async function proofStore(k, v) { const db = await idb(); return new Promise(res => { const tx = db.transaction('proofs', 'readwrite'); tx.objectStore('proofs').put(v, k); tx.oncomplete = res; }); }
+async function proofGet(k) { const db = await idb(); return new Promise(res => { const r = db.transaction('proofs').objectStore('proofs').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); }
+/* witness proof */
+async function pfWitness() {
+  const spec = Object.assign({}, PF.spec, PF.spec.per10 ? { mins: pfMinutes() } : {});
+  let pos = null; if (P.settings.shareLoc !== false) { try { pos = await Promise.race([getPos(), new Promise(r => setTimeout(() => r(null), 8000))]); } catch (e) { } }
+  try {
+    const r = specReward(spec, spec.mins), title = spec.title + (spec.mins ? ` · ${spec.mins} min` : '') + (spec.kind === 'boss' ? ` · score ${spec.score}%` : '');
+    const res = await Cloud.rpc('lq_claim', Object.assign(Cloud.auth(), { p_title: title, p_detail: { spec, xp: r.xp, g: r.g }, p_thumb: null, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null }));
+    P.pending = (P.pending || []).concat({ cid: res.id, spec, title, t: Date.now() }); save(); closeSheet(); render();
+    toast(res.nearby ? `👀 ${res.nearby} party member${res.nearby > 1 ? 's are' : ' is'} nearby — asked first` : '👀 Sent to your party for a witness');
+  } catch (e) { toast(esc(e.message)); }
+}
+/* poll: my claims' results + requests for me to witness (nearby ones pop up automatically) */
+const WIT = { review: [], seen: {} };
+async function pollClaims(force) {
+  if (!P || !P.cloud || document.hidden) return;
+  try {
+    const r = await Cloud.rpc('lq_claims', Cloud.auth());
+    for (const m of r.mine) {
+      const p = (P.pending || []).find(x => x.cid === m.id); if (!p || m.status === 'pending') continue;
+      P.pending = P.pending.filter(x => x !== p);
+      if (m.status === 'approved') applyClaim(p.spec, 'witness:' + (m.by || 'party'));
+      else toast(`✗ ${esc(m.by || 'Your party')} couldn’t confirm “${esc(p.title)}”${m.note ? ': ' + esc(m.note) : ''}`);
+    }
+    WIT.review = r.review; save();
+    const near = r.review.find(x => x.nearby && !WIT.seen[x.id]);
+    if (near && !$('#sheet.on')) { WIT.seen[near.id] = 1; reviewSheet(); say('witness_ask'); }
+    if (TAB === 'hero' || TAB === 'party') { const b = $('#witbanner'); if (b) b.outerHTML = witnessBanner(); else if (r.review.length && !$('#sheet.on')) render(); }
+  } catch (e) { }
+}
+function witnessBanner() { const n = WIT.review.length; return n ? `<button id="witbanner" class="card witness" data-act="review"><b>👀 ${n} witness request${n > 1 ? 's' : ''}</b><span class="tiny muted">${esc(WIT.review[0].by)}: ${esc(WIT.review[0].title)}${WIT.review[0].nearby ? ' · nearby' : ''}</span></button>` : '<span id="witbanner"></span>'; }
+function reviewSheet() {
+  if (!WIT.review.length) { closeSheet(); return; }
+  sheet(`<h2>👀 Be a witness</h2><p class="tiny muted">Only confirm what you saw or know is true.</p>${WIT.review.map(c => `<div class="claim">
+     <b>${esc(c.by)}</b> ${c.nearby ? '<span class="chip">near you</span>' : ''}<div>${esc(c.title)}</div>
+     <div class="tiny">${Object.entries((c.detail && c.detail.xp) || {}).map(([s, v]) => `<b style="color:${ST[s] ? ST[s].c : '#fff'}">+${v} ${s}</b>`).join(' ')}${c.detail && c.detail.g ? ` <b class="gold">+${c.detail.g} G</b>` : ''} · ${new Date(c.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+     ${c.thumb ? `<img src="${c.thumb}" class="thumb">` : ''}
+     <div class="row"><button class="btn small" data-act="rv" data-id="${c.id}" data-ok="1">✓ I confirm</button><button class="btn ghost small" data-act="rv" data-id="${c.id}" data-ok="">✗ Can’t confirm</button></div></div>`).join('')}`);
+}
+async function review(id, ok) {
+  try { await Cloud.rpc('lq_review', Object.assign(Cloud.auth(), { p_claim: id, p_ok: ok, p_note: ok ? null : (prompt('Why? (optional)') || null) })); WIT.review = WIT.review.filter(c => c.id !== id); gain({ WIS: 2 }, { a: 'witness', n: ok ? 'Witnessed for the party' : 'Gave an honest no' }); save(); reviewSheet(); toast(ok ? 'Confirmed — thanks for keeping it honest (+2 WIS)' : 'Marked as not confirmed (+2 WIS)'); }
+  catch (e) { toast(esc(e.message)); }
+}
+/* share approximate location with the party while the app is open (for nearby witnesses) */
+async function shareLoc() {
+  if (!P || !P.cloud || P.settings.shareLoc === false || document.hidden) return;
+  try { const st = navigator.permissions ? await navigator.permissions.query({ name: 'geolocation' }) : null; if (st && st.state !== 'granted') return; const p = await getPos(); await Cloud.rpc('lq_loc', Object.assign(Cloud.auth(), { p_lat: p.lat, p_lng: p.lng })); } catch (e) { }
+}
+setInterval(() => { pollClaims(); }, 30000);
+setInterval(() => { shareLoc(); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { pollClaims(); shareLoc(); }, 2000); });
+/* bosses with proof */
+function bossResult(q, v, via) {
+  const st = qs(q.id); st.scores = (st.scores || []).concat(Math.round(v));
+  if (v >= q.pass) { st.proof = via; complete(q, true); celebrate('boss', 'Boss defeated!', `${esc(q.t)} — ${v}% (pass ${q.pass}%)<br>${rewardTxt(q.reward, q.g)}<br><span class="tiny">${proofLabel(via)}</span>`, q); }
+  else { gain({ WIS: 10, INT: 5 }, { a: 'bossfail', n: `Retreated from ${q.t} (${v}%) · ${proofLabel(via)}` }); say('boss_lose'); toast(`Boss survives with ${100 - Math.max(...st.scores)}% HP. Study the gaps and try again (+10 WIS for the lesson).`); }
+}
+function setPB(id, v, via) {
+  const t = G.TESTS.find(x => x.id === id), pb = P.pbs[id], better = !pb || (t.lower ? v < pb.v : v > pb.v);
+  const hist = (pb && pb.hist || []).concat({ v, t: Date.now(), proof: via });
+  P.pbs[id] = better ? { v, t: Date.now(), hist, proof: via } : Object.assign(pb, { hist });
+  gain({ [t.stat]: better ? 25 : 8 }, { a: 'test:' + id, n: `${t.n}: ${v} ${t.unit}${better ? ' — NEW PB' : ''} · ${proofLabel(via)}`, proof: via });
+  if (better) say('pb'); toast(better ? `🏅 New personal best! +25 ${t.stat} XP` : `Logged. +8 ${t.stat} XP`);
+}
+function payDuty(k, e, via) {
+  const [s, end] = dutySpan(k, e), r = dutyReward(e); if (via === 'gps') { r.g = Math.round(r.g * 1.25); r.xp.LUK = 5; }
+  e.paid = 1; e.ver = via; e.need = 0;
+  gain(r.xp, { a: 'duty', n: `${(SHIFTS[e.sh] || SHIFTS.custom).n} · ${placeById(e.h)?.n || 'Hospital'} · ${e.hrs} h · ${proofLabel(via)}`, g: r.g, day: k, t: end, proof: via }, { nocap: true, silent: true });
+}
+function payOp(o, via) {
+  const [s, end] = opSpan(o), r = opReward(o); if (via === 'gps') { r.g = Math.round(r.g * 1.25); r.xp.LUK = 5; }
+  o.paid = 1; o.ver = via; o.need = 0;
+  gain(r.xp, { a: 'op', opid: o.id, n: `OR: ${o.type} · ${placeById(o.h)?.n || ''} · ${o.hrs} h · ${proofLabel(via)}`, g: r.g, day: o.d, t: end, proof: via }, { nocap: true, silent: true });
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || !P) return; const d = el.dataset;
+  switch (d.act) {
+    case 'pf-timer': timerSheet(Object.assign({}, PF.spec)); break;
+    case 'pf-photo': pfPhoto(); break;
+    case 'pf-witness': pfWitness(); break;
+    case 'tmr-go': tmrToggle(); break;
+    case 'tmr-done': tmrDone(); break;
+    case 'review': reviewSheet(); break;
+    case 'rv': review(d.id, !!d.ok); break;
+    case 'needproof': proofSheet(d.k ? { kind: 'duty', k: d.k, title: `Duty ${d.k} · ${placeById(P.duty[d.k].h)?.n || ''}`, xp: dutyReward(P.duty[d.k]).xp, g: dutyReward(P.duty[d.k]).g } : { kind: 'op', id: d.id, title: 'OR: ' + P.ops.find(o => o.id === d.id).type, xp: opReward(P.ops.find(o => o.id === d.id)).xp, g: opReward(P.ops.find(o => o.id === d.id)).g }); break;
+    case 'viewproof': proofGet(d.id).then(p => { if (p) sheet(`<h2>${esc(p.title)}</h2><img src="${p.thumb}" class="thumb big"><p class="tiny muted">Proof saved ${new Date(p.t).toLocaleString()}</p>`); else toast('Proof image not on this device'); }); break;
+  }
+});
 
 /* ---------- PARTY ---------- */
 function viewParty() {
@@ -687,7 +880,7 @@ const PLACE_TYPES = {
   other: { n: 'Other', ic: '📍', stat: 'WIS', xph: 4, gph: 0, r: 100 },
 };
 const SHIFTS = {
-  '24': { n: '24-hour duty', s: '08:00', hrs: 24 },
+  '24': { n: '24-hour duty', s: '09:00', hrs: 24 },
   day: { n: 'Day shift', s: '08:00', hrs: 9 },
   night: { n: 'Night shift', s: '17:00', hrs: 15 },
   oncall: { n: 'On call from home', s: '08:00', hrs: 24, gm: 0.4 },
@@ -733,17 +926,13 @@ function payWork() {
   for (const [k, e] of Object.entries(P.duty)) {
     if (e.paid) continue; const [s, end] = dutySpan(k, e); if (end > now) continue;
     if (active && active.place === e.h && active.start < end) continue; // wait for check-out
-    const r = dutyReward(e), v = e.h && verifiedAt(e.h, s, end); if (v) { r.g = Math.round(r.g * 1.25); r.xp.LUK = 5; }
-    e.paid = 1; e.ver = v ? 1 : 0; n++;
-    gain(r.xp, { a: 'duty', n: `${(SHIFTS[e.sh] || SHIFTS.custom).n} · ${placeById(e.h)?.n || 'Hospital'} · ${e.hrs} h${v ? ' ✓ verified' : ''}`, g: r.g, day: k, t: end }, { nocap: true, silent: n > 1 });
+    if (e.h && verifiedAt(e.h, s, end)) { payDuty(k, e, 'gps'); n++; } else e.need = 1;
   }
   for (const o of P.ops) {
     if (o.paid) continue; const [s, end] = opSpan(o); if (end > now) continue;
-    const r = opReward(o), v = o.h && verifiedAt(o.h, s, end); if (v) { r.g = Math.round(r.g * 1.25); r.xp.LUK = 5; }
-    o.paid = 1; o.ver = v ? 1 : 0; n++;
-    gain(r.xp, { a: 'op', opid: o.id, n: `OR: ${o.type} · ${placeById(o.h)?.n || ''} · ${o.hrs} h${v ? ' ✓' : ''}`, g: r.g, day: o.d, t: end }, { nocap: true, silent: n > 1 });
+    if (active && active.place === o.h && active.start < end) continue;
+    if (o.h && verifiedAt(o.h, s, end)) { payOp(o, 'gps'); n++; } else o.need = 1;
   }
-  // duty days shield stats from rust
   for (const k of Object.keys(P.duty)) P.shield[k] = P.shield[k] || 'duty';
   return n;
 }
@@ -755,6 +944,12 @@ function syncThe8Cal(k, on) {
   try { localStorage.setItem(T8, JSON.stringify(s)); } catch (e) { }
 }
 
+function needList(kind) {
+  const items = kind === 'duty' ? Object.entries(P.duty).filter(([, e]) => e.need && !e.paid).sort() : P.ops.filter(o => o.need && !o.paid);
+  if (!items.length) return '';
+  return `<section class="card needp"><h2>! Needs proof (${items.length})</h2>${kind === 'duty' ? items.map(([k, e]) => `<div class="feed"><span>${new Date(k + 'T12:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · ${esc(placeById(e.h)?.n || '')} · ${e.hrs} h</span><button class="btn small" data-act="needproof" data-k="${k}">Prove</button></div>`).join('')
+    : items.map(o => `<div class="feed"><span>${esc(o.type)} · ${o.d}</span><button class="btn small" data-act="needproof" data-id="${o.id}">Prove</button></div>`).join('')}</section>`;
+}
 /* geolocation */
 function getPos() {
   return new Promise((res, rej) => {
@@ -825,7 +1020,7 @@ function viewDuty() {
   const cells = []; for (let i = 0; i < lead; i++) cells.push('<span></span>');
   for (let d = 1; d <= days; d++) {
     const k = `${y}-${pad(m)}-${pad(d)}`, e = P.duty[k], sel = WK.sel && WK.sel.has(k);
-    cells.push(`<button class="cal ${k === dkey() ? 'today' : ''} ${sel ? 'sel' : ''} ${e ? 'duty' : ''}" data-act="calday" data-k="${k}" style="${e ? `--hc:${hColor(e.h)}` : ''}"><b>${d}</b>${e ? `<i>${esc(short(placeById(e.h)?.n))}</i><small>${e.sh === '24' ? '24h' : e.sh === 'oncall' ? 'call' : e.hrs + 'h'}${e.paid ? (e.ver ? ' ✓' : ' •') : ''}</small>` : ''}</button>`);
+    cells.push(`<button class="cal ${k === dkey() ? 'today' : ''} ${sel ? 'sel' : ''} ${e ? 'duty' : ''}" data-act="calday" data-k="${k}" style="${e ? `--hc:${hColor(e.h)}` : ''}"><b>${d}</b>${e ? `<i>${esc(short(placeById(e.h)?.n))}</i><small>${e.sh === '24' ? '24h' : e.sh === 'oncall' ? 'call' : e.hrs + 'h'}${e.paid ? ' ✓' : e.need ? ' !' : ''}</small>` : ''}</button>`);
   }
   const mine = Object.entries(P.duty).filter(([k]) => k.startsWith(WK.ym));
   const hrs = mine.reduce((a, [, e]) => a + e.hrs, 0), gold = mine.reduce((a, [, e]) => a + dutyReward(e).g, 0), earned = P.log.filter(x => x.a === 'duty' && dkey(new Date(x.t)).startsWith(WK.ym)).reduce((a, x) => a + (x.g || 0), 0);
@@ -833,7 +1028,7 @@ function viewDuty() {
   return `<section class="card"><div class="mhead"><button class="x" data-act="mon" data-d="-1">‹</button><h2>${seasonName(new Date(y, m - 1, 15))}</h2><button class="x" data-act="mon" data-d="1">›</button></div>
     <div class="calgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
     <div class="row">${WK.sel ? `<button class="btn small" data-act="selset" ${WK.sel.size ? '' : 'disabled'}>Set ${WK.sel.size} day${WK.sel.size === 1 ? '' : 's'}…</button><button class="btn ghost small" data-act="selclear" ${WK.sel.size ? '' : 'disabled'}>Clear them</button><button class="btn ghost small" data-act="seloff">Done</button>` : `<button class="btn small" data-act="selon">Select several days</button>`}</div>
-    <p class="tiny muted">Tap a day to set the hospital and shift. ✓ = verified by a check-in there (+25% Gold, +5 LUK) · • = paid. Duty days also shield your stats from rust${P.linkThe8 ? ' and are copied to The 8’s calendar' : ''}.</p></section>
+    ${needList('duty')}<p class="tiny muted">Tap a day to set the hospital and shift. ✓ = paid · ! = needs proof. A GPS check-in at that hospital during the shift pays automatically (+25% Gold, +5 LUK); otherwise add a photo or a witness. Duty days also shield your stats from rust${P.linkThe8 ? ' and are copied to The 8’s calendar' : ''}.</p></section>
   <section class="card"><h2>This month</h2><p class="small"><b>${mine.length}</b> duty days · <b>${fmt(hrs)}</b> h · ${fmt(earned)} of ${fmt(gold)} Gold paid so far</p>
     ${Object.entries(byH).map(([h, v]) => `<div class="feed"><span class="dot" style="background:${hColor(h)}"></span><span>${esc(placeById(h)?.n || 'No hospital set')}</span><b>${v.d} d · ${fmt(v.h)} h</b></div>`).join('')}
     <p class="tiny muted">Pay: ${DUTY_GPH} Gold per duty hour (24 h = ${24 * DUTY_GPH} G) + ½ WIS per hour, paid when the shift ends. On-call from home pays 40%.</p></section>
@@ -872,11 +1067,12 @@ function viewOR() {
     <p class="small"><b>${mine.length}</b> operations · <b>${fmt(hrs * 10) / 10}</b> h · ${fmt(mine.reduce((a, o) => a + opReward(o).g, 0))} Gold</p>
     ${Object.entries(byT).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="chip">${esc(t)} ×${n}</span>`).join('')}
     <div class="row"><button class="btn" data-act="opnew">+ Add operation</button></div></section>
+  ${needList('op')}
   ${up.length ? `<section class="card"><h2>Upcoming</h2>${up.map(opRow).join('')}</section>` : ''}
   <section class="card"><h2>Log</h2>${mine.filter(o => !up.includes(o)).map(opRow).join('') || '<p class="small muted">No operations this month yet.</p>'}
-   <p class="tiny muted">Per operating hour — major: 12 DEX + 3 WIS + 40 G · minor: 10 DEX + 2 WIS + 30 G · laparoscopic: 15 DEX + 2 AGI + 3 WIS + 45 G · oncologic: 14 DEX + 4 INT + 4 WIS + 50 G. Paid when the end time passes; a check-in at that hospital adds +25% Gold.</p></section>`;
+   <p class="tiny muted">Per operating hour — major: 12 DEX + 3 WIS + 40 G · minor: 10 DEX + 2 WIS + 30 G · laparoscopic: 15 DEX + 2 AGI + 3 WIS + 45 G · oncologic: 14 DEX + 4 INT + 4 WIS + 50 G. Paid when the end time passes if you were checked in at that hospital (+25% Gold); otherwise add a photo (e.g. OR schedule/logbook) or a witness.</p></section>`;
 }
-function opRow(o) { const r = opReward(o); return `<button class="qrow" data-act="opedit" data-id="${o.id}"><span class="qic" style="color:${hColor(o.h)}">🔪</span><span class="qt"><b>${esc(o.type)}</b><span class="tiny muted">${new Date(o.d + 'T12:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · ${o.s}–${o.e} · ${o.hrs} h · ${esc(placeById(o.h)?.n || '')}${o.paid ? (o.ver ? ' · ✓ verified' : ' · paid') : ''}</span></span><span class="tiny">${Object.entries(r.xp).map(([s, v]) => `<b style="color:${ST[s].c}">+${v}${s}</b>`).join(' ')} <b class="gold">+${r.g}G</b></span></button>`; }
+function opRow(o) { const r = opReward(o); return `<button class="qrow" data-act="opedit" data-id="${o.id}"><span class="qic" style="color:${hColor(o.h)}">🔪</span><span class="qt"><b>${esc(o.type)}</b><span class="tiny muted">${new Date(o.d + 'T12:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · ${o.s}–${o.e} · ${o.hrs} h · ${esc(placeById(o.h)?.n || '')}${o.paid ? ' · ✓ ' + proofLabel(o.ver) : o.need ? ' · ! needs proof' : ''}</span></span><span class="tiny">${Object.entries(r.xp).map(([s, v]) => `<b style="color:${ST[s].c}">+${v}${s}</b>`).join(' ')} <b class="gold">+${r.g}G</b></span></button>`; }
 function opSheet(id) {
   const o = id ? P.ops.find(x => x.id === id) : { d: dkey(), h: (hospitals().find(h => h.id !== 'gmph') || hospitals()[0] || {}).id, type: OPS[0][0], s: '', e: '' };
   sheet(`<h2>${id ? 'Edit operation' : 'Add operation'}</h2>
@@ -1011,9 +1207,191 @@ document.addEventListener('click', e => {
 setInterval(() => { if (P) watchCheckin(); }, 5 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && P) setTimeout(watchCheckin, 1500); });
 
+/* ---------- PROFILE & GOALS ---------- */
+const GOAL_TABS = [['edu', 'Education', '🎓', 'INT'], ['career', 'Career', '💼', 'WIS'], ['health', 'Health', '❤', 'VIT'], ['fit', 'Fitness', '💪', 'STR'], ['family', 'Family', '👨‍👩‍👧', 'CHA'], ['finance', 'Finance', '🪙', 'WIS'], ['skills', 'Skills', '🛠', 'DEX'], ['personal', 'Personal', '🌱', 'WIS']];
+const SUGG_JJ = {
+  edu: ['Pass the gyne-onco fellowship entrance exam (Oct 2027)', 'Finish the SGOP Treatment Handbook twice', 'Complete the AI-engineer course', 'Read one journal article or guideline update a week', 'Earn a colposcopy or ultrasound certificate'],
+  career: ['Get accepted into gyne-onco fellowship (UP-PGH or JRRMMC)', 'Publish a case report or research paper', 'Present a paper or poster at the POGS convention', 'Build a referral network with Bohol physicians', 'Grow clinic hours and private patients'],
+  health: ['Sleep 7+ hours on non-duty nights', 'Get a yearly check-up and labs', 'Bring my waist under half my height', 'Hit my protein target 5 days a week', 'Cut caffeine after 2 pm on non-duty days'],
+  fit: ['First strict pull-up, then 10 in a row', '3 workouts a week for 12 weeks', 'Build the backyard calisthenics rig', 'Run 5 km without stopping', '200 jump-rope skips without a miss'],
+  family: ['A date with my spouse every week', '30 minutes of play with my child every day', 'A family trip every quarter', 'One phone-free family day a month', 'Help my spouse reach her own goals'],
+  finance: ['Save a 6-month emergency fund', 'Monetize the YouTube channel', 'Start PBOG review tutoring as side income', 'Set up life/health insurance and retirement savings', 'Finish the roof renovation within budget'],
+  skills: ['Play one full song on the piano', 'Intracorporeal knot under 2 minutes', 'Improve obstetric ultrasound skills', 'Speak confidently in lectures and interviews', 'Cook 10 healthy meals well'],
+  personal: ['Journal 3 times a week', 'Learn the violin basics', 'Keep a regular spiritual or reflection practice', 'Read one book for fun a month', 'A screen-free hour before sleep'],
+};
+const SUGG_ANY = {
+  edu: ['Finish a course or certificate', 'Read 12 books this year', 'Pass my next big exam', 'Learn a new language', 'Study 1 hour a day, 5 days a week'],
+  career: ['Get a promotion or new role', 'Build a professional network', 'Start a side project', 'Update my CV and portfolio', 'Find a mentor'],
+  health: ['Sleep 7+ hours a night', 'Get a yearly check-up', 'Drink enough water every day', 'Eat vegetables at 2 meals a day', 'Reach a healthy waist size'],
+  fit: ['3 workouts a week', 'First full push-up, then 20', 'Walk 8,000 steps a day', 'Run 5 km', 'Stretch 10 minutes daily'],
+  family: ['Weekly family day', 'Call my parents every week', 'A trip together each quarter', 'Phone-free dinners', 'Celebrate small wins together'],
+  finance: ['Save a 3–6 month emergency fund', 'Pay off a debt', 'Track every expense for a month', 'Start investing', 'Earn a side income'],
+  skills: ['Learn an instrument', 'Learn to cook 10 dishes', 'Public speaking', 'Learn to code with AI', 'A creative hobby'],
+  personal: ['Journal 3 times a week', 'Read for fun', 'A daily quiet time', 'Volunteer once a month', 'Less screen time'],
+};
+const STAGES = ['High school student', 'College student', 'Medical student', 'Post-graduate intern', 'Resident', 'Board-certified / graduate', 'Fellow-in-training', 'Consultant', 'Working professional', 'Other'];
+function initProfile() {
+  P.profile = P.profile || (P.world === 'jj' ? { name: 'Janus June A. Madrid, M.D.', occupation: 'OB-GYN physician and surgeon', stage: 'Board-certified / graduate', specialty: 'Obstetrics & Gynecology', workplace: 'Garcia Memorial Provincial Hospital', city: 'Baclayon, Bohol', birth: '', motto: '', wake: '05:30' } : { name: P.name, occupation: '', stage: '', specialty: '', workplace: '', city: '', birth: '', motto: '', wake: '06:00' });
+  P.goalTabs = P.goalTabs || GOAL_TABS.map(([id, n, ic, st]) => ({ id, n, ic, st }));
+  P.goals = P.goals || []; P.freeze = P.freeze || 0;
+}
+const ageOf = b => { if (!b) return ''; const d = new Date(b), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--; return a; };
+function profileSheet() {
+  const p = P.profile;
+  sheet(`<h2>👤 Character profile</h2>
+   <label class="small">Display name<input id="pr-dn" value="${esc(P.name)}"></label>
+   <label class="small">Full name<input id="pr-name" value="${esc(p.name)}"></label>
+   <div class="grid2"><label class="small">Birthday<input type="date" id="pr-birth" value="${p.birth || ''}"></label><label class="small">Age<input disabled value="${ageOf(p.birth)}"></label></div>
+   <label class="small">Occupation<input id="pr-occ" value="${esc(p.occupation)}" placeholder="e.g. OB-GYN, nurse, engineer, student"></label>
+   <label class="small">Stage<select id="pr-stage">${STAGES.map(s => `<option ${p.stage === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+   <label class="small">Specialty / course<input id="pr-spec" value="${esc(p.specialty)}"></label>
+   <label class="small">Workplace / school<input id="pr-work" value="${esc(p.workplace)}"></label>
+   <label class="small">City<input id="pr-city" value="${esc(p.city)}"></label>
+   <label class="small">Motto<input id="pr-motto" value="${esc(p.motto)}" placeholder="What keeps you going?"></label>
+   <button class="btn" data-act="prsave">Save profile</button>`);
+}
+function viewGoals() {
+  const tab = WK.gtab || P.goalTabs[0]?.id, T = P.goalTabs.find(t => t.id === tab) || P.goalTabs[0];
+  if (!T) return `<section class="card"><button class="btn" data-act="gtabadd">+ Add a goal tab</button></section>`;
+  const mine = P.goals.filter(g => g.tab === T.id), sug = ((P.world === 'jj' ? SUGG_JJ : SUGG_ANY)[T.id] || []).filter(s => !mine.some(g => g.t === s));
+  return `<div class="gtabs">${P.goalTabs.map(t => `<button class="${t.id === T.id ? 'on' : ''}" data-act="gtab" data-t="${t.id}">${t.ic} ${esc(t.n)}<i>${P.goals.filter(g => g.tab === t.id).length || ''}</i></button>`).join('')}<button data-act="gtabadd">＋</button></div>
+   <section class="card"><div class="mhead"><h2>${T.ic} ${esc(T.n)} goals</h2><button class="x" data-act="gtabedit" data-t="${T.id}">✎</button></div>
+    ${mine.map(g => { const q = g.q && allQuests().find(x => x.id === g.q), p = q ? progress(q) : 0, done = q && qs(q.id).status === 'done'; return `<button class="qrow ${done ? 'done' : ''}" data-act="goal" data-id="${g.id}"><span class="qic">${done ? '✓' : '🎯'}</span><span class="qt"><b>${esc(g.t)}</b><span class="tiny muted">${g.due ? monthName(g.due) + ' · ' : ''}${q ? 'quest ' + Math.round(p * 100) + '%' : 'not a quest yet'}</span>${q ? `<span class="pbar thin"><i style="width:${p * 100}%"></i></span>` : ''}</span></button>`; }).join('') || '<p class="small muted">No goals here yet — pick a suggestion or write your own.</p>'}
+    <button class="btn small" data-act="goaladd" data-t="${T.id}">+ My own goal</button></section>
+   ${sug.length ? `<section class="card"><h2>Suggested</h2>${sug.map(s => `<button class="act" data-act="goalsug" data-t="${T.id}" data-s="${esc(s)}"><span>${esc(s)}</span><span class="tiny gold">+ Add</span></button>`).join('')}</section>` : ''}`;
+}
+function goalSheet(id, preset) {
+  const g = id ? P.goals.find(x => x.id === id) : Object.assign({ t: '', why: '', due: '', steps: [] }, preset);
+  sheet(`<h2>${id ? 'Goal' : 'New goal'}</h2>
+   <label class="small">Goal<input id="gl-t" value="${esc(g.t)}"></label>
+   <label class="small">Why it matters<textarea id="gl-why" rows="2">${esc(g.why || '')}</textarea></label>
+   <label class="small">Target month<input type="month" id="gl-due" value="${g.due || ''}"></label>
+   <label class="small">Steps (one per line)<textarea id="gl-steps" rows="4" placeholder="Break it into small steps">${esc((g.steps || []).join('\n'))}</textarea></label>
+   <label class="small">Tab<select id="gl-tab">${P.goalTabs.map(t => `<option value="${t.id}" ${(g.tab || preset?.tab) === t.id ? 'selected' : ''}>${t.ic} ${esc(t.n)}</option>`).join('')}</select></label>
+   <button class="btn" data-act="goalsave" data-id="${id || ''}">Save goal</button>
+   ${id && !g.q ? `<button class="btn ghost" data-act="goalquest" data-id="${id}">⚔ Make it a quest</button>` : ''}${id && g.q ? `<button class="btn ghost" data-act="quest" data-q="${g.q}">Open its quest</button>` : ''}
+   ${id ? `<button class="btn ghost small danger" data-act="goaldel" data-id="${id}">Delete</button>` : ''}`);
+}
+
+/* ---------- MORNING BRIEFING (Kokoro Heart clips) ---------- */
+const STATWORD = { STR: 'st_STR', INT: 'st_INT', DEX: 'st_DEX', AGI: 'st_AGI', CHA: 'st_CHA', VIT: 'st_VIT', WIS: 'st_WIS', LUK: 'st_LUK' };
+function briefingClips() {
+  const t = dkey(), d = P.duty || {}, y = addDays(t, -1), c = ['mb_morning'];
+  const onDuty = d[t], post = d[y] && dutySpan(y, d[y])[1] > at(t, '06:00');
+  c.push(onDuty ? 'mb_duty' : post ? 'mb_post' : 'mb_free');
+  const rust = ORDER.filter(s => rustRisk(s)); if (rust.length) { c.push('mb_rust'); rust.slice(0, 3).forEach(s => c.push(STATWORD[s])); } else c.push('mb_norust');
+  if (P.streak.cur > 1) { c.push('mb_streak'); c.push(P.streak.cur <= 60 ? 'n_' + P.streak.cur : 'n_many'); c.push('mb_days'); }
+  if (WIT.review.length) c.push('mb_witness');
+  const ym = t.slice(0, 7); if (allQuests().some(q => q.boss && qs(q.id).status !== 'done' && (qs(q.id).due || q.due) === ym)) c.push('mb_boss');
+  if (P.wboss && !P.wboss.done) c.push('mb_weekly');
+  if (P.world === 'jj') c.push('mb_main');
+  c.push('mb_end'); return c;
+}
+let BRIEF = null;
+function playBriefing() {
+  if (BRIEF) { BRIEF.stop = 1; BRIEF = null; render(); return; }
+  const list = briefingClips(); BRIEF = { i: 0 }; P.briefed = dkey(); save();
+  const next = () => { if (!BRIEF || BRIEF.stop || BRIEF.i >= list.length) { BRIEF = null; render(); return; } const a = new Audio('audio/' + list[BRIEF.i++] + '.mp3'); a.onended = next; a.onerror = next; a.play().catch(next); };
+  next(); render();
+}
+
+/* ---------- WAKE ALARMS (free days only) ---------- */
+function alarmDays(n = 30) {
+  const out = [], wake = (P.profile && P.profile.wake) || '05:30';
+  for (let i = 0; i < n; i++) {
+    const k = addDays(dkey(), i), w = at(k, wake); if (w < Date.now()) continue;
+    if (P.duty[k]) continue; // duty starts this day
+    if (Object.entries(P.duty).some(([dk, e]) => { const [s, e2] = dutySpan(dk, e); return s <= w && w < e2 + 3 * 3.6e6; })) continue; // still on duty / just off duty that morning
+    if (P.shield[k] === 'away') continue;
+    out.push(k);
+  }
+  return out;
+}
+function alarmSheet() {
+  const days = alarmDays(), wake = P.profile.wake || '05:30';
+  sheet(`<h2>⏰ Wake-up alarms</h2><p class="small">Rings only on free days: never on a duty day or the morning you come off duty.</p>
+   <label class="small">Wake-up time<input type="time" id="al-t" value="${wake}" data-act="waket"></label>
+   <p class="small"><b>${days.length}</b> alarm days in the next 30 days:</p>
+   <div class="season">${days.map(k => `<span>${new Date(k + 'T12:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}</span>`).join('') || '<span class="muted">none</span>'}</div>
+   <button class="btn" data-act="alics">Add these alarms to my iPhone Calendar</button>
+   <p class="tiny muted">Each alarm is a calendar event at ${wake} with an alert sound. After you change your duty schedule, tap the button again — only new days are added, and days that became duty days are listed so you can delete them.${P.alarmsOut ? ` Last added: ${P.alarmsOut.length} days.` : ''}</p>
+   <p class="tiny muted">Want a loud Clock alarm instead? Ask Claude for the “Life Quest alarms” iPhone Shortcut.</p>`);
+}
+function exportAlarms() {
+  const wake = P.profile.wake || '05:30', days = alarmDays(), had = new Set(P.alarmsOut || []), add = days.filter(k => !had.has(k)), gone = [...had].filter(k => k >= dkey() && !days.includes(k));
+  if (!add.length) { toast(gone.length ? `No new days. Delete these from Calendar: ${gone.join(', ')}` : 'Your calendar is already up to date'); return; }
+  const [hh, mm] = wake.split(':'), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const ev = add.map(k => { const ds = k.replace(/-/g, ''); return `BEGIN:VEVENT\r\nUID:lq-wake-${ds}@lifequest\r\nDTSTAMP:${stamp}\r\nDTSTART:${ds}T${hh}${mm}00\r\nDURATION:PT15M\r\nSUMMARY:⏰ Wake up — Life Quest training\r\nDESCRIPTION:Free day: workout in The 8 and a study block.\r\nBEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER:PT0M\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Wake up — training day\r\nTRIGGER:PT0M\r\nEND:VALARM\r\nEND:VEVENT`; });
+  download('life-quest-alarms.ics', `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//LifeQuest//EN\r\nX-WR-TIMEZONE:Asia/Manila\r\n${ev.join('\r\n')}\r\nEND:VCALENDAR`, 'text/calendar');
+  P.alarmsOut = [...new Set([...(P.alarmsOut || []).filter(k => k >= dkey()), ...add])]; save();
+  toast(`${add.length} alarm day${add.length > 1 ? 's' : ''} exported${gone.length ? ` · delete from Calendar: ${gone.join(', ')}` : ''}`);
+}
+
+/* ---------- WEEKLY BOSS, STREAK FREEZE, TOUR ---------- */
+const WBOSS = { STR: 'The Iron Golem', INT: 'The Forgetting Lich', DEX: 'The Trembling Hand', AGI: 'The Sloth King', CHA: 'The Silent Wraith', VIT: 'The Fatigue Hydra', WIS: 'The Fog of Haste' };
+function weeklyBoss() {
+  const w = weekKey();
+  if (!P.wboss || P.wboss.w !== w) { const sv = stats(), stat = ['STR', 'INT', 'DEX', 'AGI', 'CHA', 'VIT', 'WIS'].sort((a, b) => sv[a] - sv[b])[0]; P.wboss = { w, stat, need: 3, title: WBOSS[stat] }; }
+  const since = new Date(w + 'T00:00').getTime(), b = P.wboss;
+  b.have = P.log.filter(x => x.t >= since && x.proof && (x.xp || {})[b.stat] > 0 && x.a !== 'wboss').length;
+  if (!b.done && b.have >= b.need) { b.done = 1; gain({ [b.stat]: 60, LUK: 5 }, { a: 'wboss', n: `Weekly boss defeated: ${b.title}`, g: 50 }, { nocap: true }); setTimeout(() => celebrate('boss', 'Weekly boss defeated!', `${b.title} falls. +60 ${b.stat} +5 LUK +50 G`), 300); }
+  return b;
+}
+const TOUR = [
+  ['⚜ Hero', 'Your character: level, class, stats, today’s quests and the morning briefing.'],
+  ['📜 Quests & Goals', 'Main quest (gyne-onco), side quests, bosses, and your goal tabs — any goal can become a quest.'],
+  ['⚔ Train', 'Drills, music, study and tests. Nothing counts on your word alone: prove it with the timer, a photo/video, or a witness.'],
+  ['🏥 Work', 'Duty calendar, OR log and the map. Check in at the hospital and your shift or operation pays automatically.'],
+  ['👥 Party', 'Play with your spouse online: shared quests, cheers, and witnessing each other’s progress.'],
+  ['🪙 More', 'Profile, alarms, loot shop, achievements, skill trees, seasons and settings.'],
+];
+function tourSheet(i = 0) {
+  const [t, d] = TOUR[i];
+  sheet(`<div class="tiny gold">${i + 1} / ${TOUR.length}</div><h2>${t}</h2><p>${d}</p><div class="row">${i < TOUR.length - 1 ? `<button class="btn" data-act="tour" data-i="${i + 1}">Next</button><button class="btn ghost" data-act="tourend">Skip</button>` : `<button class="btn" data-act="tourend">Start playing</button>`}</div>`, 'center');
+}
+function healthSheet() {
+  const url = location.origin + location.pathname + '#health=steps=[Steps]&sleep=[Sleep]&date=[Date]';
+  sheet(`<h2>❤ Steps & sleep from Apple Health</h2><p class="small">VIT only counts data from Apple Health, sent by an iPhone Shortcut. Make it once:</p>
+   <ol class="small"><li>Shortcuts app → <b>+</b> → name it <b>Life Quest Health</b>.</li>
+   <li>Add <b>Find Health Samples</b>: Steps, start date is yesterday, group by day → <b>Calculate Statistics</b> Sum → that’s <i>Steps</i>.</li>
+   <li>Add <b>Find Health Samples</b>: Sleep, yesterday → <b>Calculate Statistics</b> Sum (hours) → that’s <i>Sleep</i>.</li>
+   <li>Add <b>Format Date</b> (yesterday, custom yyyy-MM-dd) → <i>Date</i>.</li>
+   <li>Add <b>Open URL</b> with:<br><code class="tiny">${esc(url)}</code></li>
+   <li>Automation tab → <b>Time of Day</b> 9:00 → run Life Quest Health.</li></ol>
+   <p class="tiny muted">Or ask Claude to walk you through it on your iPhone.</p>`);
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || !P) return; const d = el.dataset;
+  switch (d.act) {
+    case 'profile': profileSheet(); break;
+    case 'prsave': { const p = P.profile; P.name = $('#pr-dn').value.trim() || P.name; Object.assign(p, { name: $('#pr-name').value, birth: $('#pr-birth').value, occupation: $('#pr-occ').value, stage: $('#pr-stage').value, specialty: $('#pr-spec').value, workplace: $('#pr-work').value, city: $('#pr-city').value, motto: $('#pr-motto').value }); save(); closeSheet(); render(); toast('Profile saved'); break; }
+    case 'qview': WK.qview = d.v; render(); break;
+    case 'gtab': WK.gtab = d.t; render(); break;
+    case 'gtabadd': { const n = prompt('Name of the new goal tab (e.g. Spiritual, Travel, Research)'); if (!n) return; const ic = prompt('An emoji for it', '⭐') || '⭐'; const id = uid('t'); P.goalTabs.push({ id, n: n.trim(), ic, st: 'WIS' }); WK.gtab = id; save(); render(); break; }
+    case 'gtabedit': { const t = P.goalTabs.find(x => x.id === d.t), n = prompt('Rename this tab (leave empty to delete it — only if it has no goals)', t.n); if (n === null) return; if (!n.trim()) { if (P.goals.some(g => g.tab === t.id)) return toast('Move or delete its goals first'); P.goalTabs = P.goalTabs.filter(x => x !== t); WK.gtab = null; } else t.n = n.trim(); save(); render(); break; }
+    case 'goal': goalSheet(d.id); break;
+    case 'goaladd': goalSheet(null, { tab: d.t }); break;
+    case 'goalsug': goalSheet(null, { tab: d.t, t: d.s }); break;
+    case 'goalsave': { const t = $('#gl-t').value.trim(); if (!t) return toast('Write the goal'); const g = d.id ? P.goals.find(x => x.id === d.id) : { id: uid('g') }; Object.assign(g, { t, why: $('#gl-why').value, due: $('#gl-due').value, steps: $('#gl-steps').value.split('\n').map(x => x.trim()).filter(Boolean), tab: $('#gl-tab').value }); if (!d.id) P.goals.push(g); if (g.q) { const q = P.custom.find(x => x.id === g.q); if (q) Object.assign(q, { t: g.t, steps: g.steps, due: g.due || undefined }); } WK.gtab = g.tab; save(); goalSheet(g.id); render(); break; }
+    case 'goalquest': { const g = P.goals.find(x => x.id === d.id), T = P.goalTabs.find(t => t.id === g.tab) || { st: 'WIS' }; const q = { id: uid('q'), line: 'g:' + g.tab, t: g.t, d: g.why || '', steps: g.steps.length ? g.steps : ['Done'], reward: { [T.st || 'WIS']: 100 }, g: 50, req: {}, due: g.due || undefined, custom: true }; P.custom.push(q); g.q = q.id; save(); say('quest_accept'); toast('Quest accepted — find it under Quests'); goalSheet(g.id); render(); break; }
+    case 'goaldel': if (confirm('Delete this goal?')) { P.goals = P.goals.filter(x => x.id !== d.id); save(); closeSheet(); render(); } break;
+    case 'brief': playBriefing(); break;
+    case 'alarms': alarmSheet(); break;
+    case 'alics': exportAlarms(); break;
+    case 'tour': tourSheet(+d.i); break;
+    case 'tourend': P.tour = 1; save(); closeSheet(); render(); break;
+    case 'healthhelp': healthSheet(); break;
+  }
+});
+document.addEventListener('change', e => { const el = e.target; if (el.dataset.act === 'waket' && P) { P.profile.wake = el.value || '05:30'; save(); setTimeout(alarmSheet, 0); } });
+
 /* ---------- MORE ---------- */
 function viewMore() {
-  return `<section class="card"><h2>🪙 Loot shop — ${fmt(P.gold)} Gold</h2><p class="tiny muted">Real-life rewards you set yourself. Gold comes from duty days, clinic, surgeries, quests and loot drops.</p>
+  const pr = P.profile || {};
+  return `<section class="card"><div class="mhead"><h2>👤 ${esc(pr.name || P.name)}</h2><button class="btn small" data-act="profile">Edit</button></div>
+   <p class="small muted">${[pr.occupation, pr.stage, ageOf(pr.birth) && ageOf(pr.birth) + ' yrs', pr.workplace, pr.city].filter(Boolean).map(esc).join(' · ') || 'Add your details'}</p>${pr.motto ? `<p class="small"><i>“${esc(pr.motto)}”</i></p>` : ''}
+   <div class="row"><button class="btn ghost small" data-act="alarms">⏰ Wake alarms (${esc(pr.wake || '05:30')})</button><button class="btn ghost small" data-act="healthhelp">❤ Apple Health</button><button class="btn ghost small" data-act="tour" data-i="0">Tour</button></div></section>
+  <section class="card"><h2>🪙 Loot shop — ${fmt(P.gold)} Gold</h2><p class="tiny muted">Real-life rewards you set yourself. Gold comes from duty days, clinic, surgeries, quests and loot drops.</p>
    ${P.loot.map(l => `<div class="loot"><span>${esc(l.n)}</span><b class="gold">${fmt(l.p)} G</b><button class="btn small" data-act="buy" data-id="${l.id}" ${P.gold < l.p ? 'disabled' : ''}>Claim</button><button class="x small" data-act="dropl" data-id="${l.id}">✕</button></div>`).join('')}
    <div class="row"><input id="nl-n" placeholder="New reward"><input id="nl-p" type="number" placeholder="Gold" style="width:90px"><button class="btn small" data-act="addloot">Add</button></div>
    ${P.claimed.length ? `<p class="tiny muted">Claimed: ${P.claimed.slice(-6).map(c => esc(c.n)).join(' · ')}</p>` : ''}</section>
@@ -1023,11 +1401,12 @@ function viewMore() {
   <section class="card"><h2>🏆 Achievements ${Object.keys(P.ach).length}/${G.ACH.length}</h2><div class="ach">${G.ACH.map(([id, n, d]) => `<div class="badge ${P.ach[id] ? 'on' : ''}" title="${esc(d)}"><b>${P.ach[id] ? '🏆' : '🔒'}</b><span>${esc(n)}</span><span class="tiny muted">${esc(d)}</span></div>`).join('')}</div></section>
   <section class="card"><h2>🌳 Skill trees</h2>${ORDER.map(s => { const v = statVal(s); return `<div class="tree"><b style="color:${ST[s].c}">${s}</b>${G.TREES[s].map((t, i) => `<span class="tnode ${v >= G.TIERS[i] ? 'on' : ''}" style="--c:${ST[s].c}">${esc(t)}<i>${G.TIERS[i]}</i></span>`).join('<span class="tlink"></span>')}</div>`; }).join('')}
    <label class="small">Displayed title <select data-act="title"><option value="">Automatic</option>${titles().map(t => `<option ${P.title === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></section>
-  <section class="card"><h2>📜 Season ${seasonName()}</h2>${seasonRecap()}<button class="btn ghost small" data-act="seasons">Past seasons</button></section>
+  <section class="card"><h2>📜 Season ${seasonName()}</h2>${seasonRecap()}<div class="row"><button class="btn ghost small" data-act="seasons">Past seasons</button><button class="btn ghost small" data-act="seasoncard">Share season card</button></div></section>
   <section class="card"><h2>📓 Journal</h2><button class="btn small" data-act="journal">Write an entry</button>${P.journal.slice(-5).reverse().map(j => `<div class="jr"><span class="tiny muted">${new Date(j.t).toLocaleDateString()}</span><p class="small">${esc(j.text)}</p></div>`).join('')}</section>
   <section class="card"><h2>⚙ Settings</h2>
    <label class="sw"><input type="checkbox" data-act="set" data-k="voice" ${P.settings.voice ? 'checked' : ''}> Narrator voice (Kokoro “Heart”)</label>
    <label class="sw"><input type="checkbox" data-act="set" data-k="decay" ${P.settings.decay ? 'checked' : ''}> Stat rust (−2% XP a day after ${DECAY_GRACE} idle days; never below 75% of your best; duty/away days don’t count)</label>
+   <label class="sw"><input type="checkbox" data-act="set" data-k="shareLoc" ${P.settings.shareLoc !== false ? 'checked' : ''}> Share my approximate location with my party while the app is open (so a nearby party member is asked to witness first)</label>
    <label class="sw"><input type="checkbox" data-act="link8" ${P.linkThe8 ? 'checked' : ''}> Link The 8 (workouts, body, sleep, steps, duty calendar)</label>
    <label class="small">Daily XP cap per stat <input type="number" data-act="cap" value="${P.settings.cap}" style="width:90px"></label>
    <label class="small">Character name <input data-act="rename" value="${esc(P.name)}"></label>
@@ -1058,6 +1437,7 @@ function howItWorks() {
   <li><b>WIS</b> — journal, weekly raid, quest debriefs, lessons from lost boss fights.</li>
   <li><b>LUK</b> — daily fortune, raids and loot drops. LUK raises the loot-drop chance on quests.</li>
   <li><b>Gold</b> — 24 h duty 150, duty day 120, clinic 60, surgery 20; spend it in the Loot shop.</li></ul>
+  <p class="small"><b>No self-reported XP.</b> Rewards need proof: app-measured (timer, tests, GPS check-in, The 8, Study Hall), a photo/video from the last 24 h, or a party witness.</p>
   <p class="tiny muted">Anti-grind: max ${P.settings.cap} XP per stat per day (quests and bosses are exempt). Skill-tree titles at 10/25/50 give +5% XP each for that stat.</p>`;
 }
 
@@ -1102,7 +1482,7 @@ function raidSheet() {
    <label class="small">What went well?<textarea id="rd1" rows="2"></textarea></label>
    <label class="small">What got in the way?<textarea id="rd2" rows="2"></textarea></label>
    <label class="small">Next week’s one focus<input id="rd3" placeholder="e.g. 3 SGOP chapters + 2 lap box sessions"></label>
-   <button class="btn" data-act="raiddone">Finish raid (+20 WIS, +5 LUK, +30 G)</button>`);
+   <button class="btn" data-act="raiddone">Finish raid (+20 WIS, +5 LUK, +30 G, +1 streak freeze)</button>`);
 }
 function journalSheet() { sheet(`<h2>Journal</h2><textarea id="jr" rows="5" placeholder="One line is enough. What happened, what you learned, how you feel."></textarea><button class="btn" data-act="jrsave">Save (+8 WIS)</button>`); }
 function statSheet(s) {
@@ -1126,11 +1506,11 @@ function seasonsSheet() {
   const months = [...new Set(P.log.map(x => dkey(new Date(x.t)).slice(0, 7)))].sort().reverse();
   sheet(`<h2>Seasons</h2>${months.map(m => `<h3>${seasonName(new Date(m + '-15'))}</h3>${seasonRecap(m)}`).join('') || '<p class="small muted">Your first season is under way.</p>'}`);
 }
-function shareCard(qid) {
-  const q = allQuests().find(x => x.id === qid), sv = stats(), c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+function shareCard(qid, season) {
+  const q = qid ? allQuests().find(x => x.id === qid) : season ? { t: seasonName() + ' season' } : null, sv = stats(), c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 1350); g.addColorStop(0, '#11141c'); g.addColorStop(1, '#06070a'); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
   x.strokeStyle = '#d4a64a'; x.lineWidth = 6; x.strokeRect(40, 40, 1000, 1270); x.lineWidth = 2; x.strokeRect(60, 60, 960, 1230);
-  x.fillStyle = '#d4a64a'; x.textAlign = 'center'; x.font = '600 44px Georgia, serif'; x.fillText(q && q.boss ? 'BOSS DEFEATED' : 'QUEST COMPLETE', 540, 190);
+  x.fillStyle = '#d4a64a'; x.textAlign = 'center'; x.font = '600 44px Georgia, serif'; x.fillText(season ? 'SEASON RECAP' : q && q.boss ? 'BOSS DEFEATED' : 'QUEST COMPLETE', 540, 190);
   x.fillStyle = '#f4efe2'; x.font = 'bold 64px Georgia, serif'; wrap(x, q ? q.t.replace(/^LEGENDARY: /, '') : 'Achievement', 540, 330, 900, 78);
   x.font = '40px system-ui'; x.fillStyle = '#9aa3b5'; x.fillText(`${P.name} · Lv ${level()} ${heroClass(sv)}`, 540, 620);
   ORDER.forEach((s, i) => { const col = i % 4, row = Math.floor(i / 4); x.fillStyle = ST[s].c; x.font = 'bold 46px system-ui'; x.fillText(`${s} ${sv[s]}`, 220 + col * 213, 780 + row * 90); });
@@ -1172,14 +1552,14 @@ document.addEventListener('click', e => {
     case 'tab': TAB = d.tab; closeSheet(); render(); window.scrollTo(0, 0); break;
     case 'fortune': rollFortune(); break;
     case 'raid': raidSheet(); break;
-    case 'raiddone': { P.raids.push({ w: weekKey(), t: Date.now(), a: [$('#rd1').value, $('#rd2').value, $('#rd3').value] }); gain({ WIS: 20, LUK: 5 }, { a: 'raid', n: 'Weekly raid: ' + ($('#rd3').value || 'review'), g: 30 }, { nocap: true }); closeSheet(); R(); say('raid'); toast('Raid cleared! +20 WIS +5 LUK +30 G'); break; }
+    case 'raiddone': { P.raids.push({ w: weekKey(), t: Date.now(), a: [$('#rd1').value, $('#rd2').value, $('#rd3').value] }); gain({ WIS: 20, LUK: 5 }, { a: 'raid', n: 'Weekly raid: ' + ($('#rd3').value || 'review'), g: 30 }, { nocap: true }); P.freeze = Math.min(3, (P.freeze || 0) + 1); closeSheet(); R(); say('raid'); toast('Raid cleared! +20 WIS +5 LUK +30 G +1 🧊 streak freeze'); break; }
     case 'journal': journalSheet(); break;
     case 'jrsave': { const t = $('#jr').value.trim(); if (!t) return; P.journal.push({ t: Date.now(), text: t }); gain({ WIS: 8 }, { a: 'journal', n: 'Journal entry' }); closeSheet(); R(); toast('+8 WIS'); break; }
     case 'quest': questSheet(d.q); break;
     case 'line': OPEN_LINE = OPEN_LINE === d.l ? null : d.l; render(); break;
     case 'mfm': P.lines.mfm = el.checked; R(); break;
-    case 'step': { const st = qs(d.q); st.steps[+d.i] = el.checked; save(); const q = allQuests().find(x => x.id === d.q); if (el.checked) gain({ [lines().find(l => l.id === q.line)?.stat || 'WIS']: 5 }, { a: 'step', n: 'Step: ' + q.steps[+d.i] }); save(); questSheet(d.q); break; }
-    case 'complete': { const q = allQuests().find(x => x.id === d.q); if (canComplete(q)) { complete(q); save(); } break; }
+    case 'step': { const st = qs(d.q); st.steps[+d.i] = el.checked; save(); questSheet(d.q); break; }
+    case 'complete': { const q = allQuests().find(x => x.id === d.q); if (canComplete(q)) proofSheet({ kind: 'quest', q: q.id, title: 'Quest: ' + q.t, xp: q.reward, g: q.g || 0 }); break; }
     case 'reopen': { const st = qs(d.q); st.status = 'open'; save(); questSheet(d.q); break; }
     case 'boss': attackBoss(d.q); break;
     case 'addquest': addQuestSheet(d.l); break;
@@ -1191,11 +1571,11 @@ document.addEventListener('click', e => {
     }
     case 'delquest': P.custom = P.custom.filter(q => q.id !== d.q); delete P.quests[d.q]; closeSheet(); R(); break;
     case 'ics': exportICS(); break;
-    case 'log': logSheet(d.a); break;
+    case 'log': proofSheet(actionSpec(d.a)); break;
     case 'dolog': doLog(d.a); break;
     case 'book': bookSheet(d.b); break;
     case 'chap': chapSheet(d.b, +d.i); break;
-    case 'chapdo': { const b = P.books.find(x => x.id === d.b), i = +d.i; b.done[i]++; const act = d.h === 'read' ? 'read' : 'listen'; gain({ INT: act === 'read' ? 30 : 20 }, { a: act, n: `${b.n} ch ${i + 1} — ${act === 'read' ? 'read' : 'listened'} (pass ${b.done[i]})` }); save(); bookSheet(d.b); toast(`+${act === 'read' ? 30 : 20} INT`); break; }
+    case 'chapdo': { const b = P.books.find(x => x.id === d.b), i = +d.i, h = d.h === 'read' ? 'read' : 'listen'; proofSheet({ kind: 'chap', b: d.b, i, h, title: `${b.n} — chapter ${i + 1} (${h === 'read' ? 'read' : 'listened'})`, xp: { INT: h === 'read' ? 30 : 20 } }); break; }
     case 'chapundo': { const b = P.books.find(x => x.id === d.b); b.done[+d.i] = Math.max(0, b.done[+d.i] - 1); save(); bookSheet(d.b); break; }
     case 'addbook': { const n = prompt('Book or course name'); if (!n) return; const ch = +prompt('How many chapters / modules?', '10') || 10; P.books.push({ id: uid('b'), n, ch, done: Array(ch).fill(0) }); R(); break; }
     case 'test': testSheet(d.t); break;
@@ -1233,9 +1613,10 @@ document.addEventListener('click', e => {
     case 'buy': { const l = P.loot.find(x => x.id === d.id); if (!l || P.gold < l.p) return; if (!confirm(`Spend ${l.p} Gold on “${l.n}”?`)) return; P.gold -= l.p; P.claimed.push({ n: l.n, p: l.p, t: Date.now() }); R(); say('loot'); celebrate('loot', 'Loot claimed!', `Enjoy: <b>${esc(l.n)}</b>. You earned it.`); break; }
     case 'dropl': P.loot = P.loot.filter(x => x.id !== d.id); R(); break;
     case 'addloot': { const n = $('#nl-n').value.trim(), p = +$('#nl-p').value; if (!n || !(p > 0)) return toast('Name and Gold price'); P.loot.push({ id: uid('l'), n, p }); R(); break; }
-    case 'income': { const amt = +$('#in-amt').value, src = $('#in-src').value.trim() || 'Income'; if (!(amt > 0)) return; P.income.push({ d: dkey(), amt, src }); const g = Math.floor(amt / 100); gain({ CHA: 5, WIS: 2 }, { a: 'income', n: `Income: ${src} ₱${fmt(amt)}`, g }); R(); toast(`+${g} Gold`); break; }
+    case 'income': { const amt = +$('#in-amt').value, src = $('#in-src').value.trim() || 'Income'; if (!(amt > 0)) return; proofSheet({ kind: 'income', amt, src, title: `Income: ${src} ₱${fmt(amt)}`, xp: { CHA: 5, WIS: 2 }, g: Math.floor(amt / 100) }); break; }
     case 'seasons': seasonsSheet(); break;
     case 'sharecard': shareCard(d.q); break;
+    case 'seasoncard': shareCard(null, true); break;
     case 'set': P.settings[d.k] = el.checked; R(); break;
     case 'link8': P.linkThe8 = el.checked; if (el.checked) importThe8(); R(); break;
     case 'export': download(`life-quest-backup-${dkey()}.json`, JSON.stringify(DB)); break;
@@ -1270,7 +1651,7 @@ function reactGo() {
   if (RT.state === 'early') { armRT(el); return; }
   if (RT.state === 'go') {
     const ms = Math.round(performance.now() - RT.t0); RT.res.push(ms); RT.n++;
-    if (RT.n >= 5) { const avg = Math.round(RT.res.reduce((a, b) => a + b, 0) / RT.res.length); el.className = 'react done'; el.textContent = `Average ${avg} ms (${RT.res.join(', ')}) — tap to go again`; $('#tres').value = avg; RT.state = 'done'; }
+    if (RT.n >= 5) { const avg = Math.round(RT.res.reduce((a, b) => a + b, 0) / RT.res.length); el.className = 'react done'; el.textContent = `Average ${avg} ms (${RT.res.join(', ')}) — tap to go again`; $('#tres').value = avg; TOOLRES.react = avg; RT.state = 'done'; }
     else { el.className = 'react idle'; el.textContent = `${ms} ms — round ${RT.n + 1}/5, tap to continue`; RT.state = 'between'; }
     return;
   }
@@ -1278,16 +1659,17 @@ function reactGo() {
 }
 function armRT(el) { el.className = 'react wait'; el.textContent = 'Wait for green…'; RT.state = 'wait'; RT.to = setTimeout(() => { el.className = 'react go'; el.textContent = 'TAP!'; RT.t0 = performance.now(); RT.state = 'go'; }, 1200 + Math.random() * 2500); }
 const TM = { on: false, t0: 0, acc: 0, iv: 0 };
-function tmGo() { if (TM.on) { TM.acc += performance.now() - TM.t0; TM.on = false; clearInterval(TM.iv); $('#tres').value = (TM.acc / 1000).toFixed(1); } else { TM.t0 = performance.now(); TM.on = true; TM.iv = setInterval(() => { const e = $('#tm'); if (!e) return clearInterval(TM.iv); e.textContent = ((TM.acc + performance.now() - TM.t0) / 1000).toFixed(1); }, 100); } }
+function tmGo() { if (TM.on) { TM.acc += performance.now() - TM.t0; TM.on = false; clearInterval(TM.iv); $('#tres').value = (TM.acc / 1000).toFixed(1); const tid = $('[data-act=tsave]') && $('[data-act=tsave]').dataset.t; if (tid) TOOLRES[tid] = +(TM.acc / 1000).toFixed(1); } else { TM.t0 = performance.now(); TM.on = true; TM.iv = setInterval(() => { const e = $('#tm'); if (!e) return clearInterval(TM.iv); e.textContent = ((TM.acc + performance.now() - TM.t0) / 1000).toFixed(1); }, 100); } }
 function tmReset() { TM.on = false; TM.acc = 0; clearInterval(TM.iv); const e = $('#tm'); if (e) e.textContent = '0.0'; }
 const CNT = { on: false, n: 0, iv: 0 };
-function cntGo() { CNT.on = true; CNT.n = 0; $('#cnt').textContent = 0; let left = 60; $('#cntt').textContent = left; clearInterval(CNT.iv); CNT.iv = setInterval(() => { left--; const t = $('#cntt'); if (!t) { clearInterval(CNT.iv); return; } t.textContent = left; if (left <= 0) { clearInterval(CNT.iv); CNT.on = false; $('#tres').value = CNT.n; say('time_up'); } }, 1000); }
+function cntGo() { CNT.on = true; CNT.n = 0; $('#cnt').textContent = 0; let left = 60; $('#cntt').textContent = left; clearInterval(CNT.iv); CNT.iv = setInterval(() => { left--; const t = $('#cntt'); if (!t) { clearInterval(CNT.iv); return; } t.textContent = left; if (left <= 0) { clearInterval(CNT.iv); CNT.on = false; $('#tres').value = CNT.n; TOOLRES.ties = CNT.n; say('time_up'); } }, 1000); }
 
 /* ---------- boot ---------- */
 load();
 if (location.hash.startsWith('#card=')) { const code = location.hash.slice(6); history.replaceState(null, '', location.pathname); if (P) addCard(code); else sessionStorage.setItem('lq.pendingcard', code); }
+if (location.hash.startsWith('#health=')) { sessionStorage.setItem('lq.health', location.hash.slice(8)); history.replaceState(null, '', location.pathname); }
 if (location.hash.startsWith('#join=')) { sessionStorage.setItem('lq.join', location.hash.slice(6).toUpperCase()); history.replaceState(null, '', location.pathname); TAB = 'party'; }
-if (P) { importThe8(); const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }
+if (P) { importThe8(); const hq = sessionStorage.getItem('lq.health'); if (hq) { sessionStorage.removeItem('lq.health'); importHealth(hq); } const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }
 if (P && sessionStorage.getItem('lq.join') && !P.cloud) { TAB = 'party'; }
 render();
 { const j = sessionStorage.getItem('lq.join'); if (j && P && !P.cloud) { const i = $('#pjoin'); if (i) i.value = j; toast('Tap Join to enter party ' + j); } }
@@ -1295,5 +1677,5 @@ setInterval(() => { if (!document.hidden && P && P.cloud) { Cloud.push(); if (TA
 if (P && P.cloud) setTimeout(() => { Cloud.push(true); Cloud.pull(true); }, 1500);
 document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); render(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
-window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, tick }; // for tests
+window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
 })();
