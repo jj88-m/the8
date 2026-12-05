@@ -706,6 +706,90 @@
     "Hinge forward as the free leg reaches back.",
     "Return to standing with control. Switch legs after the set."
    ]
+  },
+  {
+   "id": "pushup-hold",
+   "name": "Push-up hold (bottom)",
+   "type": "time",
+   "min": 15,
+   "max": 30,
+   "iso": 1,
+   "equip": [],
+   "cue": "Lower until your chest is a fist above the floor and hold. Body in one straight line — don't let the lower back sag.",
+   "steps": [
+    "Start at the top of a push-up, hands just wider than your shoulders.",
+    "Lower until your chest is about a fist above the floor, elbows about 45° from your body.",
+    "Hold there. Squeeze your glutes and belly so your lower back stays flat.",
+    "Too hard? Do it from your knees. Too easy (60 s)? Wear a loaded backpack."
+   ],
+   "pic": 1
+  },
+  {
+   "id": "split-hold",
+   "name": "Split squat hold (alternate legs)",
+   "type": "time",
+   "min": 20,
+   "max": 30,
+   "iso": 1,
+   "equip": [],
+   "cue": "Long stance, sink until the back knee hovers just above the floor, chest up. Each set is one leg — alternate.",
+   "steps": [
+    "Take a long step: one foot forward, one back.",
+    "Lower until your back knee hovers just above the floor and your front thigh is about level.",
+    "Chest up, hands on hips, weight through the front heel. Hold.",
+    "Each set is one leg: do the next set on the other leg. Deeper and more stretched is harder."
+   ],
+   "pic": 1
+  },
+  {
+   "id": "door-press",
+   "name": "Overcoming hold (doorframe press)",
+   "type": "time",
+   "min": 6,
+   "max": 10,
+   "iso": 1,
+   "equip": [],
+   "cue": "Stand in a doorway, hands on the frame at chest height, and push as hard as you safely can — the frame won't move, your muscles do all the work.",
+   "steps": [
+    "Stand inside a doorway, hands on the frame at about chest height, elbows slightly bent.",
+    "Brace your belly, then push into the frame and build up to about 70–90% of your hardest effort.",
+    "Hold the push, breathing out slowly — never hold your breath.",
+    "Relax for about 10–20 s, then push again. One set = one push."
+   ]
+  },
+  {
+   "id": "hollow-hold",
+   "name": "Hollow body hold",
+   "type": "time",
+   "min": 20,
+   "max": 30,
+   "iso": 1,
+   "equip": [],
+   "cue": "Lower back pressed into the floor, arms and legs long and just off the ground. If your back lifts, bend your knees.",
+   "steps": [
+    "Lie on your back, arms overhead.",
+    "Press your lower back into the floor — this is the whole exercise.",
+    "Lift your shoulders, arms and straight legs a little off the floor, like a shallow banana.",
+    "Lower back lifting? Bend your knees or raise your legs higher until it stays down."
+   ]
+  },
+  {
+   "id": "lsit-chair",
+   "name": "L-sit on two chairs (tuck → full)",
+   "type": "time",
+   "min": 10,
+   "max": 20,
+   "iso": 1,
+   "equip": [
+    "chair"
+   ],
+   "cue": "Hands on two sturdy chairs, arms locked, shoulders pushed down. Lift your feet — tucked knees first, straight legs later.",
+   "steps": [
+    "Place two sturdy chairs side by side and sit between them, one hand on each seat.",
+    "Lock your elbows and push your shoulders down, away from your ears.",
+    "Lift your feet off the floor with knees tucked (tuck L-sit). Even lifting your heels a little still counts.",
+    "Progress: one leg straight, then both legs straight out (full L-sit)."
+   ]
   }
  ],
  "warmup": [
@@ -843,7 +927,7 @@
   "pullup": [
    "mk-pullup",
    "Half reps",
-   "Stopping with the chin well below the bar \u2014 and not going all the way down.",
+   "Stopping with the chin well below the bar — and not going all the way down.",
    "Start from a full hang and pull until your chin clears the bar."
   ],
   "dip": [

@@ -41,6 +41,7 @@ function defaults() {
       { id: 'rback', name: 'Back & biceps', items: ['pullup', 'row'].map(s => ({ id: uid('i'), ref: 'slot:' + s, sets: 4, rest: 90 })) },
       { id: 'rpush', name: 'Chest, shoulders & triceps', items: ['pushup', 'dip', 'pike'].map(s => ({ id: uid('i'), ref: 'slot:' + s, sets: 4, rest: 90 })) },
       { id: 'rlegs', name: 'Legs', items: ['squat', 'split', 'rdl'].map(s => ({ id: uid('i'), ref: 'slot:' + s, sets: 4, rest: 75 })) },
+      ...isoRoutines(),
     ],
     schedule: { 1: 'r8', 3: 'r8', 5: 'r8' },
     custom: [], sessions: [], body: [],
@@ -53,6 +54,14 @@ function load() {
   try { s = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { }
   S = migrate(s || defaults());
 }
+function isoRoutines() { // from the "Top Challenger" isometrics video: 3 sessions a week, ~15 min, 4 rounds each
+  const it = (v, sets, rest) => ({ id: uid('i'), ref: 'ex:' + v, sets, rest });
+  return [
+    { id: 'riso-a', iso: 1, name: 'Isometric holds A — push & legs', items: [it('pushup-hold', 4, 60), it('split-hold', 8, 30), it('door-press', 5, 20)] },
+    { id: 'riso-b', iso: 1, name: 'Isometric holds B — core & shoulders', items: [it('hollow-hold', 4, 45), it('wall-hs', 4, 60), it('lsit-chair', 4, 60)] },
+    { id: 'riso-5', iso: 1, name: '5-minute holds (busy / post-duty day)', items: [it('pushup-hold', 1, 30), it('split-hold', 2, 20), it('door-press', 3, 15), it('hollow-hold', 1, 30)] },
+  ];
+}
 function migrate(s) {
   const d = defaults();
   s.settings = Object.assign({}, d.settings, s.settings || {});
@@ -61,6 +70,7 @@ function migrate(s) {
   for (const k of ['weights', 'schedule']) s[k] = s[k] || {};
   for (const k of ['routines', 'custom', 'sessions', 'body']) s[k] = Array.isArray(s[k]) ? s[k] : [];
   if (!s.routines.length) s.routines = d.routines;
+  if (!s.isoV1) { s.isoV1 = 1; if (!s.routines.some(r => r.iso)) s.routines.push(...isoRoutines()); }
   s.profile = Object.assign({}, d.profile, s.profile || {}); if (!s.profile.name && s.sessions.length) s.profile.name = 'JJ';
   s.cal = s.cal || {}; s.day = s.day || {}; s.photos = s.photos || []; s.plan = Object.assign({ adj: {} }, s.plan || {});
   return s;
@@ -242,7 +252,7 @@ function setText(v, st) {
 }
 
 /* ============ illustrations ============ */
-const FIGS = new Set([...EXDATA.variants.map(v => v.id), ...EXDATA.warmup.map(w => w.id), ...(EXDATA.cooldown || []).map(w => w.id), ...(EXDATA.orset || []).map(w => w.id)]);
+const FIGS = new Set([...EXDATA.variants.filter(v => !v.iso || v.pic).map(v => v.id), ...EXDATA.warmup.map(w => w.id), ...(EXDATA.cooldown || []).map(w => w.id), ...(EXDATA.orset || []).map(w => w.id)]);
 function art(vid, cls = '', anim = false) {
   // pre-rendered pictures of the 3D anatomy figure (start and end of the move); animated ones cross-fade between the two
   if (vid && FIGS.has(vid)) return `<span class="art pic ${cls}" role="img" aria-label="${esc(VAR[vid]?.name || 'Exercise')}"><img src="figs/${vid}-1.webp" alt="" decoding="async">${anim ? `<img class="pic-a" src="figs/${vid}-0.webp" alt="" decoding="async">` : ''}</span>`;
@@ -400,6 +410,7 @@ function vGuide(slot) {
   if (slot && SLOT[slot]) return vGuideSlot(slot);
   let html = `<div class="top"><div><h1>Exercise guide</h1><p class="muted small" style="margin-top:4px">The only 8 movements you need, each with a ladder from easiest to hardest.</p></div></div>
   <div class="card row between"><div><b>Max-rep test</b><p class="small muted">${S.testedAt ? 'Last taken ' + fmtDate(S.testedAt) + '. Retest every 6–8 weeks.' : 'Find your starting level for all 8 moves.'}</p></div><button class="btn sm pri" data-act="starttest">${S.testedAt ? 'Retest' : 'Start'}</button></div>`;
+  html += `<p class="grp-title">Isometric holds</p><section class="card"><p class="small muted">Holding still builds strength too: push about 70% or harder, breathe, and hold the hard part of the move (not the easy top). Under 15 s → keep at it · 15–30 s → good · 30–60 s → strong, add a backpack. Routines A, B and 5-minute holds are in Plan.</p>${EX.variants.filter(v => v.iso).map(v => `<div class="exrow" style="margin-top:10px"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} s · ${esc(v.cue)}</p></div></div>`).join('')}</section>`;
   GROUPS.forEach(g => {
     html += `<p class="grp-title">${esc(g)}</p>` + EX.slots.filter(s => s.group === g).map(s => { const v = VAR[S.levels[s.id]]; return `<button class="card list-btn" style="display:block;width:100%" data-act="go" data-h="guide-${s.id}"><div class="row"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(s.name)}</b><p class="small muted">${esc(s.muscles)}</p></div><span class="chip">L${v.level}</span></div></button>`; }).join('');
   });
@@ -1270,7 +1281,8 @@ function toast(msg) { let t = $('.toast'); if (!t) { t = document.createElement(
 function pickExerciseSheet(onPick, { allowSlots = true } = {}) {
   let h = `<h2>Add exercise</h2>`;
   if (allowSlots) h += `<p class="grp-title">Follows your level</p>` + EX.slots.map(s => { const v = VAR[S.levels[s.id]]; return `<button class="opt" data-pick="slot:${s.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(s.name)}</b><p class="tiny muted">Now: ${esc(v.name)}</p></div></button>`; }).join('');
-  h += `<p class="grp-title">Specific versions</p>` + EX.variants.map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${esc(SLOT[v.slot].name)} · L${v.level}</p></div></button>`).join('');
+  h += `<p class="grp-title">Isometric holds</p>` + EX.variants.filter(v => v.iso).map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} s hold</p></div></button>`).join('');
+  h += `<p class="grp-title">Specific versions</p>` + EX.variants.filter(v => !v.iso).map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${esc(SLOT[v.slot].name)} · L${v.level}</p></div></button>`).join('');
   if (S.custom.length) h += `<p class="grp-title">My exercises</p>` + S.custom.map(c => `<button class="opt" data-pick="ex:${c.id}"><div class="thumb">${art(c.id)}</div><div><b>${esc(c.name)}</b></div></button>`).join('');
   const s = sheet(h);
   s.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) { closeSheet(); onPick(b.dataset.pick); } });
@@ -1517,7 +1529,7 @@ function renderPlayer() {
     const sets = Array.from({ length: p.sets }, (_, k) => { const d = p.log[k]; return `<span class="${d ? 'dn' : k === P.set ? 'cur' : ''}">${d ? setText(v, d).replace('/side', '') : 'Set ' + (k + 1)}</span>`; }).join('');
     const last = lastSets(v.id);
     const top = `${stage3d(v.id, true)}${muscleLine(v.id)}${stepsBox(v)}
-      <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || 'My exercise')}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><span class="row" style="gap:6px">${isTest() ? '' : '<button class="btn sm ghost" data-act="pswap" style="white-space:nowrap">Swap</button>'}<button class="btn sm ghost" data-act="phow" style="white-space:nowrap">How to</button></span></div>
+      <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || (v.iso ? 'Isometric hold' : 'My exercise'))}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><span class="row" style="gap:6px">${isTest() ? '' : '<button class="btn sm ghost" data-act="pswap" style="white-space:nowrap">Swap</button>'}<button class="btn sm ghost" data-act="phow" style="white-space:nowrap">How to</button></span></div>
       ${isTest() ? `<div class="card" style="margin:0;padding:12px;border-color:var(--accent)"><b>${v.type === 'time' ? 'Hang until your grip fails' : 'Max reps — to failure'}${v.perSide ? ' — each side' : ''}</b><p class="small muted">${v.id === 'dead-hang' ? 'No pull-ups yet is fine — this tells us where to start.' : v.id === 'sl-rdl' ? 'Bodyweight only — no weight. Count reps on your weaker leg.' : 'Go to true failure — keep going until you can’t complete one more rep with good form. Log 0 if you can’t do one.'}</p></div>` : `<div class="sets">${sets}</div>
       <p class="muted small">Target: <b style="color:var(--ink)">${v.type === 'time' ? v.min + '–' + v.max + ' s' : v.min + '–' + v.max + ' reps'}${v.perSide ? ' each side' : ''}</b>${last ? ' · last time ' + last.map(st => setText(v, st).replace('/side', '')).join(', ') : ''}</p>`}`;
     const wrow = v.load && !isTest() ? `<div class="row between card" style="margin:0;padding:10px 12px"><span class="small"><b>Weight</b> (${unit()})</span><div class="row"><button class="btn icon sm" data-act="pw" data-d="-1" aria-label="Less weight">−</button><b class="num" style="font-size:26px;min-width:56px;text-align:center" id="pwv">${fmtNum(P.w)}</b><button class="btn icon sm" data-act="pw" data-d="1" aria-label="More weight">+</button></div></div>` : '';
