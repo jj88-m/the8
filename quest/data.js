@@ -104,7 +104,7 @@ window.GAME = (() => {
     { id: 'mfm', n: 'The Second Road (MFM backup)', kind: 'backup', ic: '🤰', stat: 'INT', d: 'Maternal-fetal medicine fellowship — kept warm in case gyne-onco doesn’t work out. Hidden from Today until you activate it.' },
     { id: 'body', n: 'Iron Body (The 8)', kind: 'side', ic: '💪', stat: 'STR', d: 'Calisthenics milestones from The 8.' },
     { id: 'hands', n: 'Surgeon’s Hands', kind: 'side', ic: '🪡', stat: 'DEX', d: 'Suture pad, lap box and agility training that carries into the OR.' },
-    { id: 'bard', n: 'The Bard', kind: 'side', ic: '🎹', stat: 'DEX', d: 'Piano, guitar, ukulele, drums, violin and voice with Music Studio.' },
+    { id: 'bard', n: 'The Bard', kind: 'side', ic: '🎹', stat: 'DEX', d: 'Piano, guitar, ukulele, drums, violin and voice with Music Studio. Music trains the hands and calms the mind: 15 minutes a day gives the 🎶 Serene buff.' },
     { id: 'coin', n: 'Merchant’s Road', kind: 'side', ic: '🪙', stat: 'CHA', d: 'Extra income: YouTube monetization plus other side income.' },
     { id: 'eng', n: 'The Artificer (AI engineer)', kind: 'side', ic: '🤖', stat: 'INT', d: 'Finish the AI-engineer course and its OB-GYN LLM capstone.' },
     { id: 'build', n: 'The Builder', kind: 'side', ic: '🏡', stat: 'WIS', d: 'Home projects: roof, backyard rig, A-frame house.' },
@@ -154,9 +154,15 @@ window.GAME = (() => {
     // ===== Bard =====
     ...['piano', 'guitar', 'uke', 'drums', 'violin', 'voice'].map((k, i) => {
       const nm = { piano: 'Piano', guitar: 'Guitar', uke: 'Ukulele', drums: 'Drums', violin: 'Violin', voice: 'Voice' }[k];
-      return Q('bard', 'bd' + i, nm + ' — 10 hours of practice', { auto: `mins:${k}:600`, reward: k === 'voice' ? { CHA: 100 } : { DEX: 100 }, d: k === 'violin' ? 'Needs a violin first (Music Studio Unit 1 only until then).' : 'Practise in Music Studio, then log the minutes here.' });
+      return Q('bard', 'bd' + i, nm + ' — 10 hours of practice', { auto: `mins:${k}:600`, reward: k === 'voice' ? { CHA: 100 } : { DEX: 100 }, d: (k === 'violin' ? 'Needs a violin first (Music Studio Unit 1 only until then). ' : '') + 'Minutes Music Studio hears you play count automatically.' });
     }),
-    Q('bard', 'bd9', 'Clear Unit 5 “First songs” on any instrument in Music Studio', { steps: ['Unit 5 cleared'], reward: { DEX: 150, CHA: 50 } }),
+    Q('bard', 'bd6', 'Daily Serenade — 15 minutes of music on 7 days', { auto: 'mdays:15:7', reward: { DEX: 60, WIS: 40, VIT: 20 }, d: 'Music relaxes you. Any instrument or voice, as long as Music Studio hears it. Each such day also gives the 🎶 Serene buff.' }),
+    Q('bard', 'bd7', 'Master 10 exercises (90+ in Music Studio)', { auto: 'count:mmaster:10', reward: { DEX: 120 }, title: 'Clean Hands' }),
+    Q('bard', 'bd8', 'Five instruments in one week', { auto: 'mweek:5', reward: { DEX: 80, CHA: 30 }, d: 'Play five different instruments (voice counts) within any 7 days.' }),
+    Q('bard', 'bd9', 'Clear Unit 5 “First songs” on any instrument in Music Studio', { auto: 'munit:4:1', reward: { DEX: 150, CHA: 50 } }),
+    Q('bard', 'bd11', 'Unwind after duty — music after 5 duties', { auto: 'count:unwind:5', reward: { VIT: 60, WIS: 40 }, title: 'Bard of the Night Shift', d: 'Play 10+ minutes within a day after a 24-hour duty ends. Music after duty helps you come down from the shift.' }),
+    Q('bard', 'bd12', 'Clear Unit 3 “Steady pulse” on four instruments', { auto: 'munit:2:4', reward: { DEX: 120, AGI: 20 } }),
+    Q('bard', 'bd13', '100 hours of music', { auto: 'mtotal:6000', reward: { DEX: 400, CHA: 100, WIS: 100 }, title: 'Maestro' }),
     Q('bard', 'bd10', 'Play a full song for your family', { steps: ['Performed'], reward: { CHA: 80, DEX: 40 } }),
     // ===== Merchant’s Road (income) =====
     Q('coin', 'c1', 'YouTube: publish 10 videos', { auto: 'count:yt:10', reward: { CHA: 100 }, g: 100 }),
@@ -222,6 +228,10 @@ window.GAME = (() => {
     ['party', 'Party of Two', 'Have a party member', 'party:1'],
     ['chap10', 'Ten Chapters', 'Finish 10 chapters', 'chapters:10'],
     ['pb5', 'Record Breaker', 'Set 5 personal bests', 'pbs:5'],
+    ['music1', 'First Note', 'Music Studio heard you play', 'mtotal:1'],
+    ['master1', 'In Tune', 'Master your first Music Studio exercise (90+)', 'count:mmaster:1'],
+    ['serene7', 'Calm Waters', '7 Serene days', 'serene:7'],
+    ['serene30', 'Zen Bard', '30 Serene days', 'serene:30'],
   ];
 
   const LOOT = [

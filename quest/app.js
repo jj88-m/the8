@@ -134,6 +134,42 @@ function importStudy(quiet) {
   if (n && !quiet) setTimeout(() => toast(`📚 From Study Hall: ${n} result${n > 1 ? 's' : ''}`), 700);
   return n;
 }
+/* Music Studio → Life Quest: only minutes the microphone heard (signed inbox), mastered exercises and cleared units */
+const MS_KEY = 'musicstudio→lifequest·v1', MS_NAMES = { piano: 'Piano', guitar: 'Guitar', uke: 'Ukulele', drums: 'Drums', violin: 'Violin', voice: 'Voice' };
+const SERENE_MIN = 15;
+function studio(k, dflt) { try { const v = localStorage.getItem('studio.' + k); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; } }
+function musicMins(day) { return P.log.filter(x => x.src === 'Music Studio' && x.mins && dkey(new Date(x.t)) === day).reduce((t, x) => t + x.mins, 0); }
+function sereneOn() { return (P.serene || 0) > Date.now(); }
+function importMusic(quiet) {
+  if (!P) return null;
+  let box = null; try { box = JSON.parse(localStorage.getItem('lq.music.v1') || 'null'); } catch (e) { }
+  let n = 0, mins = 0, msgs = []; P.imported.mu = P.imported.mu || {}; P.sereneDays = P.sereneDays || {}; P.unwound = P.unwound || {};
+  for (const w of (box && box.items) || []) {
+    if (P.imported.mu[w.id]) continue; P.imported.mu[w.id] = 1;
+    const { sig, ...body } = w; if (sig !== fnv(MS_KEY + JSON.stringify(body))) continue;
+    if (w.t < P.created - 864e5 || w.t > Date.now() + 6e4 || !MS_NAMES[w.room]) continue;
+    const nm = MS_NAMES[w.room], main = w.room === 'voice' ? 'CHA' : 'DEX';
+    if (w.kind === 'play') {
+      const heard = Math.min(+w.heard || 0, +w.dur || 0, 3600); if (heard < 20) continue;
+      const m = Math.round(heard / 6) / 10, act = G.ACTIONS.find(x => x.id === w.room), xp = {};
+      for (const [s, v] of Object.entries(act.xp)) xp[s] = v * m / 10;
+      xp.WIS = (xp.WIS || 0) + m / 10; // music calms the mind
+      if (w.score != null && w.score >= 90) xp[main] = (xp[main] || 0) + 5;
+      gain(xp, { a: w.room, n: `${nm}: ${w.title}${w.score != null ? ` · ${w.score}/100` : ''} · ${m} min heard`, t: w.t, mins: m, src: 'Music Studio', proof: 'music' });
+      if (w.mastered) gain({ [main]: 15 }, { a: 'mmaster', n: `Mastered in Music Studio: ${w.title} (${w.score}/100)`, t: w.t, src: 'Music Studio', proof: 'music' });
+      n++; mins += m;
+      const day = dkey(new Date(w.t));
+      if (!P.sereneDays[day] && musicMins(day) >= SERENE_MIN) { P.sereneDays[day] = 1; P.serene = Math.max(P.serene || 0, w.t + 864e5); gain({ WIS: 5, VIT: 3 }, { a: 'serene', n: '🎶 Serene — 15 minutes of music today (+10% DEX & INT XP for 24 h)', t: w.t }, { nocap: true }); msgs.push('🎶 Serene for 24 h'); }
+      // unwind after a 24-hour duty: music within a day after the shift ends
+      const dk = Object.keys(P.duty || {}).find(k => { const e = P.duty[k], end = new Date(k + 'T09:00').getTime() + (e.hrs || 24) * 36e5; return !P.unwound[k] && w.t >= end - 36e5 && w.t <= end + 864e5; });
+      if (dk && P.log.filter(x => x.src === 'Music Studio' && x.mins && x.t >= new Date(dk + 'T09:00').getTime()).reduce((t, x) => t + x.mins, 0) >= 10) { P.unwound[dk] = 1; gain({ VIT: 10, WIS: 5 }, { a: 'unwind', n: `Unwound after duty (${dk}) with music`, t: w.t }, { nocap: true }); msgs.push('Unwound after duty'); }
+    } else if (w.kind === 'unit') {
+      gain({ [main]: 40 }, { a: 'munit', n: `${nm}: Unit ${w.unit + 1} cleared — ${w.title}`, t: w.t, src: 'Music Studio', proof: 'music' }); n++; msgs.push(`${nm} Unit ${w.unit + 1} cleared`);
+    }
+  }
+  if (n) { save(); if (!quiet) setTimeout(() => toast(`🎵 From Music Studio: ${mins ? Math.round(mins) + ' min heard' : n + ' result' + (n > 1 ? 's' : '')}${msgs.length ? ' · ' + msgs.join(' · ') : ''}`), 800); }
+  return n;
+}
 function examSheet() {
   const e = (P.examQ || [])[0]; if (!e) return closeSheet();
   const open = allQuests().filter(q => q.boss && qs(q.id).status !== 'done' && (q.line !== 'mfm' || P.lines.mfm));
@@ -209,7 +245,7 @@ function gain(xp, entry = {}, opts = {}) {
   P.daily[day] = P.daily[day] || {};
   for (const [s, v0] of Object.entries(xp || {})) {
     if (!v0) continue;
-    let v = v0 * (1 + 0.05 * treeTier(s, beforeStats[s]));
+    let v = v0 * (1 + 0.05 * treeTier(s, beforeStats[s])) * (v0 > 0 && (s === 'DEX' || s === 'INT') && (P.serene || 0) > (entry.t || Date.now()) && entry.a !== 'serene' ? 1.1 : 1);
     if (!opts.nocap) { const room = Math.max(0, P.settings.cap - (P.daily[day][s] || 0)); v = Math.min(v, room); }
     v = Math.round(v); if (!v) continue;
     P.daily[day][s] = (P.daily[day][s] || 0) + v;
@@ -304,7 +340,11 @@ function autoProgress(q) { // returns [cur, target] or null
     case 'pb': { const t = G.TESTS.find(x => x.id === a[1]), pb = P.pbs[a[1]]; if (!pb) return [0, 1]; return [(t.lower ? pb.v <= +a[2] : pb.v >= +a[2]) ? 1 : 0, 1]; }
     case 'count': { const set = a[1].split(','); return [Math.min(P.log.filter(x => set.includes(x.a)).length, +a[2]), +a[2]]; }
     case 'count30': { const since = Date.now() - 30 * 864e5; return [Math.min(P.log.filter(x => x.a === a[1] && x.t >= since).length, +a[2]), +a[2]]; }
-    case 'mins': { const m = P.log.filter(x => x.a === a[1]).reduce((t, x) => t + (x.mins || 0), 0); return [Math.min(m, +a[2]), +a[2]]; }
+    case 'mins': { const m = P.log.filter(x => x.a === a[1]).reduce((t, x) => t + (x.mins || 0), 0); return [Math.min(Math.floor(m), +a[2]), +a[2]]; }
+    case 'mtotal': { const m = P.log.filter(x => x.src === 'Music Studio').reduce((t, x) => t + (x.mins || 0), 0); return [Math.min(Math.floor(m), +a[1]), +a[1]]; }
+    case 'mdays': { const per = {}; P.log.filter(x => x.src === 'Music Studio' && x.mins).forEach(x => { const k = dkey(new Date(x.t)); per[k] = (per[k] || 0) + x.mins; }); const n = Object.values(per).filter(v => v >= +a[1]).length; return [Math.min(n, +a[2]), +a[2]]; }
+    case 'mweek': { const L = P.log.filter(x => x.src === 'Music Studio' && x.mins).sort((p, q) => p.t - q.t); let best = 0; L.forEach(x => { best = Math.max(best, new Set(L.filter(y => y.t >= x.t && y.t < x.t + 7 * 864e5).map(y => y.a)).size); }); return [Math.min(best, +a[1]), +a[1]]; }
+    case 'munit': { const u = studio('unitsDone', {})[a[1]] || {}; return [Math.min(Object.keys(u).length, +a[2]), +a[2]]; }
   }
   return null;
 }
@@ -371,6 +411,9 @@ function checkAch() {
       case 'party': ok = Object.keys(DB.players).length + DB.cards.length >= 2; break;
       case 'chapters': ok = chapters >= +a[1]; break;
       case 'pbs': ok = Object.keys(P.pbs).length >= +a[1]; break;
+      case 'mtotal': ok = P.log.some(x => x.src === 'Music Studio' && x.mins); break;
+      case 'count': ok = P.log.filter(x => x.a === a[1]).length >= +a[2]; break;
+      case 'serene': ok = Object.keys(P.sereneDays || {}).length >= +a[1]; break;
     }
     if (ok) { P.ach[id] = Date.now(); P.gold += 25; P.goldEarned += 25; setTimeout(() => { toast(`🏆 Achievement: ${n} (+25 G)`); say('achievement'); }, 400); }
   }
@@ -467,7 +510,7 @@ function viewHero() {
         <div class="cls">Lv ${lv} · ${heroClass(sv)}</div>
         <div class="xpbar"><i style="width:${clamp((tx - lo) / (hi - lo) * 100, 0, 100)}%"></i></div>
         <div class="tiny muted">${fmt(tx - lo)} / ${fmt(hi - lo)} XP to Lv ${lv + 1}</div>
-        <div class="chips"><span class="chip gold">🪙 ${fmt(P.gold)} G</span><span class="chip">🔥 ${P.streak.cur}-day streak</span>${P.freeze ? `<span class="chip">🧊 ${P.freeze} freeze</span>` : ''}${shield ? `<span class="chip shield">🛡 ${shield === 'duty' ? 'Duty' : 'Away'} shield</span>` : ''}</div>
+        <div class="chips"><span class="chip gold">🪙 ${fmt(P.gold)} G</span><span class="chip">🔥 ${P.streak.cur}-day streak</span>${P.freeze ? `<span class="chip">🧊 ${P.freeze} freeze</span>` : ''}${sereneOn() ? `<span class="chip serene">🎶 Serene · +10% DEX/INT</span>` : ''}${shield ? `<span class="chip shield">🛡 ${shield === 'duty' ? 'Duty' : 'Away'} shield</span>` : ''}</div>
       </div>
     </div>
   </section>
@@ -522,7 +565,7 @@ function suggestions(sv) {
   const pick = rust[0] || weak[0];
   const map = { STR: ['the8', 'Workout in The 8', 25], DEX: ['suture', 'Suture pad drill (15 min)', 15], AGI: ['rope', 'Jump rope (10 min)', 12], CHA: ['teach', 'Teach or mentor someone', 15], WIS: ['journal', 'Journal reflection', 8], INT: ['cards', 'Flashcards (15 min)', 8] };
   if (!shield) { const m = map[pick]; if (m) out.push({ n: m[1], why: rust.includes(pick) ? `${pick} is ${rustRisk(pick) === 'rusting' ? 'rusting' : 'about to rust'}` : `${pick} is your weakest stat`, stat: pick, xp: m[2], act: m[0] === 'the8' ? 'open8' : 'log', data: `data-a="${m[0]}"`, done: m[0] === 'the8' ? P.log.some(x => x.src === 'The 8' && x.a === 'the8' && dkey(new Date(x.t)) === today) : did(m[0]) }); }
-  if (P.world === 'jj' && !shield) out.push({ n: 'One instrument, 10 minutes', why: 'Bard · DEX', stat: 'DEX', xp: 6, act: 'log', data: 'data-a="piano"', done: ['piano', 'guitar', 'uke', 'drums', 'violin', 'voice'].some(did) });
+  if (P.world === 'jj') { const mm = Math.floor(musicMins(today)); out.push({ n: `Music, ${SERENE_MIN} minutes (${mm}/${SERENE_MIN})`, why: shield ? 'Unwind after duty · VIT + WIS' : 'Bard · DEX · relaxes you → 🎶 Serene buff', stat: 'DEX', xp: 10, act: 'openmusic', data: '', done: mm >= SERENE_MIN }); }
   out.push({ n: shield ? 'Sleep 7+ hours after duty' : 'Sleep 7+ h and 8,000 steps', why: 'VIT · sent from Apple Health (Shortcut)', stat: 'VIT', xp: 20, act: 'tab', data: 'data-tab="more"', done: !!(P.health && (P.health[today] || P.health[addDays(today, -1)])) });
   const dt = P.duty && P.duty[today];
   if (dt) { const hn = placeById(dt.h)?.n || 'hospital', ci = P.checkins.find(c => !c.end && c.place === dt.h) || P.checkins.some(c => c.place === dt.h && dkey(new Date(c.start)) === today); out.unshift({ n: `On duty at ${hn}`, why: ci ? 'Checked in — this shift is verified (+25% Gold)' : 'Check in there to verify the shift: +25% Gold, +5 LUK', stat: 'LUK', xp: dutyReward(dt).g, act: ci ? 'tab' : 'whereami', data: 'data-tab="work"', done: !!ci }); }
@@ -626,7 +669,7 @@ function viewTrain() {
     ${G.TESTS.map(t => { const pb = P.pbs[t.id]; return `<button class="test" data-act="test" data-t="${t.id}"><span class="sic" style="background:${ST[t.stat].c}22;color:${ST[t.stat].c}">${ST[t.stat].ic}</span><span><b>${esc(t.n)}</b><span class="tiny muted">${pb ? `PB ${pb.v} ${t.unit}` : 'No record yet'}</span></span><span class="tiny" style="color:${ST[t.stat].c}">${t.stat}</span></button>`; }).join('')}
   </section>
   ${!P.linkThe8 ? `<section class="card"><h2>📏 Body (CHA)</h2>${bodyForm()}</section>` : `<section class="card"><h2>📏 Body (CHA)</h2><p class="small muted">Chest, arm and waist come from The 8 (Body tab). CHA from body ratios: <b>${metric('CHA')}</b> / 40. ${bodyLine()}</p><button class="btn ghost small" data-act="open8">Open The 8</button></section>`}
-  ${cats.map(c => `<section class="card"><h2>${esc(c)}</h2><div class="acts">${G.ACTIONS.filter(a => a.cat === c && !a.book).map(a => `<button class="act" data-act="log" data-a="${a.id}"><span>${esc(a.n)}</span><span class="tiny">${Object.entries(a.xp).filter(([, v]) => v).map(([s, v]) => `<b style="color:${ST[s].c}">+${v}${s}</b>`).join(' ')}${a.g ? ` <b class="gold">+${a.g}G</b>` : ''}</span></button>`).join('')}</div></section>`).join('')}`;
+  ${cats.map(c => `<section class="card"><h2>${esc(c)}</h2>${c === 'Bard' ? `<button class="act musicgo" data-act="openmusic"><span>🎵 Practise in Music Studio — minutes it hears count automatically</span><span class="tiny">${Math.floor(musicMins(dkey()))}/${SERENE_MIN} min today${sereneOn() ? ' · 🎶 Serene' : ''}</span></button><p class="tiny muted">Or use the timer below for practice away from the phone.</p>` : ''}<div class="acts">${G.ACTIONS.filter(a => a.cat === c && !a.book).map(a => `<button class="act" data-act="log" data-a="${a.id}"><span>${esc(a.n)}</span><span class="tiny">${Object.entries(a.xp).filter(([, v]) => v).map(([s, v]) => `<b style="color:${ST[s].c}">+${v}${s}</b>`).join(' ')}${a.g ? ` <b class="gold">+${a.g}G</b>` : ''}</span></button>`).join('')}</div></section>`).join('')}`;
 }
 function bodyLine() { const h = heightCm(), c = latestBody('chest'), w = latestBody('waist'), a = latestBody('arm'); return [c && w && `chest÷waist ${(c / w).toFixed(2)}`, a && h && `arm÷height ${(a / h).toFixed(2)}`, w && h && `waist÷height ${(w / h).toFixed(2)}`].filter(Boolean).join(' · ') || 'Add tape measurements in The 8 to score it.'; }
 function bodyForm() { return `<div class="grid2">${[['hcm', 'Height (cm)', P.hcm], ['chest', 'Chest (cm)', latestBody('chest')], ['waist', 'Waist (cm)', latestBody('waist')], ['arm', 'Flexed arm (cm)', latestBody('arm')]].map(([k, l, v]) => `<label class="small">${l}<input type="number" step="0.1" data-act="meas" data-k="${k}" value="${v || ''}"></label>`).join('')}</div><p class="tiny muted">CHA from body: ${metric('CHA')} / 40 · ${bodyLine()}</p>`; }
@@ -703,7 +746,7 @@ function specReward(spec, mins) {
   const n = spec.per10 ? Math.max(1, Math.floor((mins || 10) / 10)) : 1;
   return { xp: Object.fromEntries(Object.entries(spec.xp || {}).filter(([, v]) => v).map(([s, v]) => [s, v * n])), g: (spec.g || 0) * (spec.per10 ? 1 : n) };
 }
-const proofLabel = v => v === 'tool' ? '🎯 measured' : v === 'the8' ? '💪 The 8' : v === 'health' ? '❤ Apple Health' : v === 'study' ? '📚 Study Hall' : v === 'timer' ? '⏱ timed' : v === 'photo' ? '📷 photo' : v === 'gps' ? '📍 GPS' : String(v || '').startsWith('witness') ? '👀 ' + v.replace('witness:', 'witnessed by ') : v || '';
+const proofLabel = v => v === 'tool' ? '🎯 measured' : v === 'the8' ? '💪 The 8' : v === 'health' ? '❤ Apple Health' : v === 'study' ? '📚 Study Hall' : v === 'music' ? '🎵 heard by Music Studio' : v === 'timer' ? '⏱ timed' : v === 'photo' ? '📷 photo' : v === 'gps' ? '📍 GPS' : String(v || '').startsWith('witness') ? '👀 ' + v.replace('witness:', 'witnessed by ') : v || '';
 function applyClaim(spec, via) {
   const tag = ` · ${proofLabel(via)}`;
   switch (spec.kind) {
@@ -1658,6 +1701,7 @@ document.addEventListener('click', e => {
     case 'history': historySheet(); break;
     case 'undo': undoLog(d.id); break;
     case 'open8': location.href = '../'; break;
+    case 'openmusic': location.href = '../music/'; break;
     case 'newplayer': onboarding(true, 'local'); closeSheet(); break;
     case 'obgo': obGo(!!d.add, d.m); break;
     case 'obmode': onboarding(false, d.m); break;
@@ -1742,14 +1786,14 @@ if (location.hash.startsWith('#card=')) { const code = location.hash.slice(6); h
 if (location.hash === '#party') { history.replaceState(null, '', location.pathname); TAB = 'party'; }
 if (location.hash.startsWith('#health=')) { sessionStorage.setItem('lq.health', location.hash.slice(8)); history.replaceState(null, '', location.pathname); }
 if (location.hash.startsWith('#join=')) { sessionStorage.setItem('lq.join', location.hash.slice(6).toUpperCase()); history.replaceState(null, '', location.pathname); TAB = 'party'; }
-if (P) { importThe8(); importStudy(); const hq = sessionStorage.getItem('lq.health'); if (hq) { sessionStorage.removeItem('lq.health'); importHealth(hq); } const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }
+if (P) { importThe8(); importStudy(); importMusic(); const hq = sessionStorage.getItem('lq.health'); if (hq) { sessionStorage.removeItem('lq.health'); importHealth(hq); } const pc = sessionStorage.getItem('lq.pendingcard'); if (pc) { sessionStorage.removeItem('lq.pendingcard'); addCard(pc); } }
 if (P && sessionStorage.getItem('lq.join') && !P.cloud) { TAB = 'party'; }
 render();
 { const j = sessionStorage.getItem('lq.join'); if (j && P && !P.cloud) { const i = $('#pjoin'); if (i) i.value = j; toast('Tap Join to enter party ' + j); } }
 setInterval(() => { if (!document.hidden && P && P.cloud) { Cloud.push(); if (TAB === 'party') Cloud.pull().then(() => render()); } }, 30000);
 if (P && P.cloud) setTimeout(() => { Cloud.push(true); Cloud.pull(true); }, 1500);
 if (P && !P.cloud && P.needCloud) setTimeout(() => Cloud.create().then(() => { P.needCloud = 0; save(); render(); }).catch(() => { }), 2000);
-document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); importStudy(); render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); importStudy(); importMusic(); render(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
-window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, importStudy: () => importStudy(), tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
+window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, importStudy: () => importStudy(), importMusic: () => importMusic(), tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
 })();

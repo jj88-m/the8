@@ -87,7 +87,7 @@ async function sync(quiet) {
     S.lastSync = Date.now(); save(); netBadge(); if (!$('#sheet.on') && !READ.open && TAB !== 'listen') render();
   } catch (e) { netBadge('error', e.message); } finally { SYNCING = false; }
 }
-function netBadge(state, msg) { const n = $('#net'); if (!n) return; const id = ident(); n.className = 'net' + (!online() || state === 'error' ? ' off' : ''); n.textContent = !online() ? 'offline' : !(id && id.member) ? 'not linked' : state === 'syncing' ? 'syncing…' : state === 'error' ? 'sync error' : S.lastSync ? '✓ synced' : ''; n.title = msg || ''; }
+function netBadge(state, msg) { const n = $('#net'); if (!n) return; const id = ident(); n.className = 'net' + (!online() || state === 'error' ? ' off' : ''); n.textContent = !online() ? 'offline' : !(id && id.member) ? 'not linked' : state === 'syncing' ? '⟳' : state === 'error' ? '⚠ sync' : S.lastSync ? '✓' : ''; n.title = msg || (S.lastSync ? 'Synced' : ''); }
 addEventListener('online', () => { netBadge(); sync(); }); addEventListener('offline', () => netBadge());
 
 /* ---------- importing a book (PDF / text) ---------- */
