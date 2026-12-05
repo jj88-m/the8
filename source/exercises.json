@@ -711,16 +711,16 @@
    "id": "pushup-hold",
    "name": "Push-up hold (bottom)",
    "type": "time",
-   "min": 15,
+   "min": 20,
    "max": 30,
    "iso": 1,
    "equip": [],
-   "cue": "Lower until your chest is a fist above the floor and hold. Body in one straight line — don't let the lower back sag.",
+   "cue": "Lower until your chest is a fist above the floor, elbows tucked, body in one straight line — and push the floor away hard the whole time. Last 5 seconds at about 7 out of 10.",
    "steps": [
-    "Start at the top of a push-up, hands just wider than your shoulders.",
-    "Lower until your chest is about a fist above the floor, elbows about 45° from your body.",
-    "Hold there. Squeeze your glutes and belly so your lower back stays flat.",
-    "Too hard? Do it from your knees. Too easy (60 s)? Wear a loaded backpack."
+    "Start at the top of a push-up, hands under your shoulders.",
+    "Lower until your chest is about a fist above the floor, elbows tucked in.",
+    "Hold, pushing the floor away the whole time. Shaking after ~10 s is normal.",
+    "Squeeze your glutes so your hips don't sag onto your lower back. Too hard? Do it on your knees."
    ],
    "pic": 1
   },
@@ -732,29 +732,29 @@
    "max": 30,
    "iso": 1,
    "equip": [],
-   "cue": "Long stance, sink until the back knee hovers just above the floor, chest up. Each set is one leg — alternate.",
+   "cue": "Back knee just above the floor, chest up, stay low even when your legs try to drift up. One leg per set — alternate. Hold a wall or chair if you wobble.",
    "steps": [
-    "Take a long step: one foot forward, one back.",
-    "Lower until your back knee hovers just above the floor and your front thigh is about level.",
-    "Chest up, hands on hips, weight through the front heel. Hold.",
-    "Each set is one leg: do the next set on the other leg. Deeper and more stretched is harder."
+    "Step one foot forward and one foot back.",
+    "Sink until your back knee is just above the floor, chest up.",
+    "Hold, staying low even when your legs want to rise. Wobbling? Hold a wall or chair.",
+    "One leg per set; the next set is the other leg. 20–30 s per leg, 4 rounds."
    ],
    "pic": 1
   },
   {
    "id": "door-press",
-   "name": "Overcoming hold (doorframe press)",
+   "name": "Overcoming push (doorframe)",
    "type": "time",
-   "min": 6,
-   "max": 10,
+   "min": 3,
+   "max": 5,
    "iso": 1,
    "equip": [],
-   "cue": "Stand in a doorway, hands on the frame at chest height, and push as hard as you safely can — the frame won't move, your muscles do all the work.",
+   "cue": "Push the doorframe like you're moving the wall. Go from nothing to everything as fast as you can — 10 out of 10 — hold 3–5 s while breathing out, then relax. One push per set, five pushes.",
    "steps": [
-    "Stand inside a doorway, hands on the frame at about chest height, elbows slightly bent.",
-    "Brace your belly, then push into the frame and build up to about 70–90% of your hardest effort.",
-    "Hold the push, breathing out slowly — never hold your breath.",
-    "Relax for about 10–20 s, then push again. One set = one push."
+    "Stand in a doorway with your hands on the frame at about chest height.",
+    "Don't ease in: go from nothing to an all-out push as fast as you can.",
+    "Hold the all-out push for 3–5 seconds while you breathe out.",
+    "Relax, rest briefly, repeat. Five pushes."
    ]
   },
   {
@@ -765,12 +765,12 @@
    "max": 30,
    "iso": 1,
    "equip": [],
-   "cue": "Lower back pressed into the floor, arms and legs long and just off the ground. If your back lifts, bend your knees.",
+   "cue": "Arms straight past your head, lower back glued to the floor, shoulders and feet just off the ground. If the back lifts, bend your knees and bring your arms in. Breathe through your nose.",
    "steps": [
-    "Lie on your back, arms overhead.",
-    "Press your lower back into the floor — this is the whole exercise.",
-    "Lift your shoulders, arms and straight legs a little off the floor, like a shallow banana.",
-    "Lower back lifting? Bend your knees or raise your legs higher until it stays down."
+    "Lie on your back with your arms straight past your head.",
+    "Press your lower back flat into the floor.",
+    "Lift your shoulders and feet just off the ground — a shallow banana.",
+    "Back starts to lift? Bend your knees and bring your arms in. Breathe through your nose."
    ]
   },
   {
@@ -783,12 +783,28 @@
    "equip": [
     "chair"
    ],
-   "cue": "Hands on two sturdy chairs, arms locked, shoulders pushed down. Lift your feet — tucked knees first, straight legs later.",
+   "cue": "Two sturdy chairs a little wider than your hips. Lock your arms and push the chairs away so your shoulders drop — no shrugging. Knees to chest first; if your hips won't lift, just push until your weight leaves your feet.",
    "steps": [
-    "Place two sturdy chairs side by side and sit between them, one hand on each seat.",
-    "Lock your elbows and push your shoulders down, away from your ears.",
-    "Lift your feet off the floor with knees tucked (tuck L-sit). Even lifting your heels a little still counts.",
-    "Progress: one leg straight, then both legs straight out (full L-sit)."
+    "Put two sturdy chairs side by side, a little wider than your hips, so they can't slide.",
+    "Hands on the seats, arms locked, push down until your body lifts, knees pulled to your chest (tuck L-sit).",
+    "Push the chairs away so your shoulders drop — shrugging loads your joints.",
+    "Hips won't lift yet? Push until your weight comes off your feet — it still counts. At 20 s: one leg straight, then both (full L-sit)."
+   ]
+  },
+  {
+   "id": "towel-pull",
+   "name": "Overcoming pull (towel)",
+   "type": "time",
+   "min": 3,
+   "max": 5,
+   "iso": 1,
+   "equip": [],
+   "cue": "Stand on a towel, grab both ends with elbows bent at 90°, and pull up like you're ripping it in half. Nothing to everything fast — 10 out of 10 — hold 3–5 s, breathe out.",
+   "steps": [
+    "Stand on the middle of a strong towel.",
+    "Grab both ends with your elbows bent at 90 degrees.",
+    "Pull up as hard as you can, as fast as you can — like ripping it in half.",
+    "Hold 3–5 s while breathing out, then relax. Five pulls."
    ]
   }
  ],

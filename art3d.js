@@ -57,7 +57,7 @@
     'db-press': { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps', 'rdelts'] }, 'wall-hs': { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps', 'abs'] },
     'dip-hold': { P: ['triceps'], S: ['pecs', 'fdelts', 'abs'] },
     'pushup-hold': { P: ['pecs', 'triceps'], S: ['fdelts', 'abs'] }, 'split-hold': { P: ['quads', 'glutes'], S: ['hamstrings', 'calves'] },
-    'door-press': { P: ['pecs', 'fdelts'], S: ['triceps'] }, 'hollow-hold': { P: ['abs'], S: ['quads'] }, 'lsit-chair': { P: ['abs', 'triceps'], S: ['quads', 'fdelts'] }, 'bench-dip': { P: ['triceps'], S: ['fdelts', 'pecs'] },
+    'door-press': { P: ['pecs', 'fdelts'], S: ['triceps'] }, 'hollow-hold': { P: ['abs'], S: ['quads'] }, 'towel-pull': { P: ['traps', 'biceps'], S: ['forearms', 'rdelts'] }, 'lsit-chair': { P: ['abs', 'triceps'], S: ['quads', 'fdelts'] }, 'bench-dip': { P: ['triceps'], S: ['fdelts', 'pecs'] },
     'hip-hinge': { P: ['hamstrings'], S: ['glutes', 'lowback'] },
     'wu-jacks': { P: [], S: ['calves', 'sdelts', 'quads'] }, 'wu-arms': { P: ['fdelts', 'sdelts', 'rdelts'], S: [] }, 'wu-scap': { P: [], S: ['traps', 'pecs'] },
     'wu-hips': { P: [], S: ['abs', 'glutes'] }, 'wu-gm': { P: ['hamstrings'], S: ['lowback'] }, 'wu-squat': { P: [], S: ['quads', 'glutes'] },

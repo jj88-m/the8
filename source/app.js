@@ -57,9 +57,9 @@ function load() {
 function isoRoutines() { // from the "Top Challenger" isometrics video: 3 sessions a week, ~15 min, 4 rounds each
   const it = (v, sets, rest) => ({ id: uid('i'), ref: 'ex:' + v, sets, rest });
   return [
-    { id: 'riso-a', iso: 1, name: 'Isometric holds A — push & legs', items: [it('pushup-hold', 4, 60), it('split-hold', 8, 30), it('door-press', 5, 20)] },
-    { id: 'riso-b', iso: 1, name: 'Isometric holds B — core & shoulders', items: [it('hollow-hold', 4, 45), it('wall-hs', 4, 60), it('lsit-chair', 4, 60)] },
-    { id: 'riso-5', iso: 1, name: '5-minute holds (busy / post-duty day)', items: [it('pushup-hold', 1, 30), it('split-hold', 2, 20), it('door-press', 3, 15), it('hollow-hold', 1, 30)] },
+    { id: 'riso-a', iso: 2, name: 'Holds A (Mon & Fri) — push-up, split squat, L-sit', items: [it('pushup-hold', 4, 60), it('split-hold', 8, 30), it('lsit-chair', 4, 60)] },
+    { id: 'riso-b', iso: 2, name: 'Holds B (Wed) — overcoming, hollow, handstand', items: [it('door-press', 5, 20), it('towel-pull', 5, 20), it('hollow-hold', 4, 45), it('wall-hs', 4, 60)] },
+    { id: 'riso-5', iso: 2, name: '5-minute holds (busy or post-duty day)', items: [it('pushup-hold', 1, 30), it('split-hold', 2, 20), it('door-press', 5, 15)] },
   ];
 }
 function migrate(s) {
@@ -70,7 +70,7 @@ function migrate(s) {
   for (const k of ['weights', 'schedule']) s[k] = s[k] || {};
   for (const k of ['routines', 'custom', 'sessions', 'body']) s[k] = Array.isArray(s[k]) ? s[k] : [];
   if (!s.routines.length) s.routines = d.routines;
-  if (!s.isoV1) { s.isoV1 = 1; if (!s.routines.some(r => r.iso)) s.routines.push(...isoRoutines()); }
+  if ((s.isoV || (s.isoV1 ? 1 : 0)) < 2) { s.isoV = 2; s.routines = s.routines.filter(r => !r.iso).concat(isoRoutines()); } // v2 follows the video's narration
   s.profile = Object.assign({}, d.profile, s.profile || {}); if (!s.profile.name && s.sessions.length) s.profile.name = 'JJ';
   s.cal = s.cal || {}; s.day = s.day || {}; s.photos = s.photos || []; s.plan = Object.assign({ adj: {} }, s.plan || {});
   return s;
@@ -410,7 +410,7 @@ function vGuide(slot) {
   if (slot && SLOT[slot]) return vGuideSlot(slot);
   let html = `<div class="top"><div><h1>Exercise guide</h1><p class="muted small" style="margin-top:4px">The only 8 movements you need, each with a ladder from easiest to hardest.</p></div></div>
   <div class="card row between"><div><b>Max-rep test</b><p class="small muted">${S.testedAt ? 'Last taken ' + fmtDate(S.testedAt) + '. Retest every 6–8 weeks.' : 'Find your starting level for all 8 moves.'}</p></div><button class="btn sm pri" data-act="starttest">${S.testedAt ? 'Retest' : 'Start'}</button></div>`;
-  html += `<p class="grp-title">Isometric holds</p><section class="card"><p class="small muted">Holding still builds strength too: push about 70% or harder, breathe, and hold the hard part of the move (not the easy top). Under 15 s → keep at it · 15–30 s → good · 30–60 s → strong, add a backpack. Routines A, B and 5-minute holds are in Plan.</p>${EX.variants.filter(v => v.iso).map(v => `<div class="exrow" style="margin-top:10px"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} s · ${esc(v.cue)}</p></div></div>`).join('')}</section>`;
+  html += `<p class="grp-title">Isometric holds</p><section class="card"><p class="small muted">Holding still builds strength too. Long holds: make the last 5 seconds a real fight (about 7/10). Short overcoming pushes and pulls: 10/10, reached as fast as you can, 3–5 s. Keep breathing, and hold the hard part of the move, not the easy top. Find your level with a push-up hold, counting only the seconds your body stays straight: under 15 s → easier versions · 15–30 s → run the plan · 30–60 s → add a backpack or put your feet up · over 60 s → ready for full L-sit and wall handstand. Plan: Holds A Mon & Fri, Holds B Wed (about 15 min each, on top of normal training); the 5-minute version beats skipping. Give it 12 weeks; retest every 4. Stop if a joint hurts (not just burns). If your blood pressure is already high, check with a doctor first: hard holds raise it while you hold.</p>${EX.variants.filter(v => v.iso).map(v => `<div class="exrow" style="margin-top:10px"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} s · ${esc(v.cue)}</p></div></div>`).join('')}</section>`;
   GROUPS.forEach(g => {
     html += `<p class="grp-title">${esc(g)}</p>` + EX.slots.filter(s => s.group === g).map(s => { const v = VAR[S.levels[s.id]]; return `<button class="card list-btn" style="display:block;width:100%" data-act="go" data-h="guide-${s.id}"><div class="row"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(s.name)}</b><p class="small muted">${esc(s.muscles)}</p></div><span class="chip">L${v.level}</span></div></button>`; }).join('');
   });
