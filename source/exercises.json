@@ -844,6 +844,33 @@
    "name": "Squat to stand",
    "secs": 30,
    "cue": "Sink into a deep squat and open your hips."
+  },
+  {
+   "id": "wu-wrist",
+   "name": "Wrist prep",
+   "secs": 45,
+   "nopic": 1,
+   "for": [
+    "wall-hs",
+    "pike",
+    "pushup-hold",
+    "lsit-chair",
+    "pushup",
+    "dip-hold"
+   ],
+   "cue": "On hands and knees: rock gently forward and back over your hands, then turn your fingers back and rock again. Make circles with your wrists."
+  },
+  {
+   "id": "wu-hip90",
+   "name": "Hip opener",
+   "secs": 45,
+   "nopic": 1,
+   "for": [
+    "split-hold",
+    "split",
+    "squat"
+   ],
+   "cue": "Step into a long lunge, back knee down. Rock forward gently to open the front of the back hip, then switch sides halfway."
   }
  ],
  "cooldown": [
