@@ -32,7 +32,7 @@ const LS = 'the8.state.v1', LSP = 'the8.player.v1';
 function defaults() {
   return {
     v: 1, updatedAt: 0, welcomed: false,
-    settings: { voice: true, vol: 0.9, beep: true, warmup: true, rest: 90, upRule: 2, unit: 'kg', inc: 2, wake: true, coach: true, tempo: 'beginner', tempoC: { ecc: 3, bot: 1, con: 2, top: 1 }, music: true, coachLvl: 'full', tips: true, breath: true, autoRest: true, big: false, q3d: 'auto', stepsOpen: true, remindAt: '18:00', cooldown: true, precheck: true,
+    settings: { remind: true, remindVoice: true, voice: true, vol: 0.9, beep: true, warmup: true, rest: 90, upRule: 2, unit: 'kg', inc: 2, wake: true, coach: true, tempo: 'beginner', tempoC: { ecc: 3, bot: 1, con: 2, top: 1 }, music: true, coachLvl: 'full', tips: true, breath: true, autoRest: true, big: false, q3d: 'auto', stepsOpen: true, remindAt: '18:00', cooldown: true, precheck: true,
       equip: { bar: true, dipbars: true, parallettes: true, dumbbell: true, chair: true, wall: true } },
     levels: { pullup: 'neg-pullup', row: 'bent-row', pushup: 'incline-pushup', dip: 'bench-dip', pike: 'incline-pike', squat: 'squat', split: 'supported-split', rdl: 'hip-hinge' },
     weights: {},
@@ -437,6 +437,8 @@ function vSettings() {
     ${sw('voice', 'Voice cues', 'Kokoro “Heart” voice calls out exercises, sets, targets and rest')}
     <div class="setrow"><b>Volume</b><input type="range" min="0.2" max="1" step="0.1" value="${st.vol}" data-chg="vol" style="max-width:50%" aria-label="Voice volume"></div>
     ${sw('beep', 'Countdown beeps')}
+    ${sw('remind', 'Reminders during exercise', 'Form and safety reminders flash on screen during every set (breathe, brace, stop if a joint hurts…).')}
+    ${sw('remindVoice', 'Say reminders aloud', 'Spoken during holds and once per rest, never over your rep count.')}
     ${sw('coach', 'Coach mode', 'Talks you through every rep: “Pull… hold… slowly down, two, three… that’s four.” The figure moves at the same pace.')}
     <div class="setrow" style="display:block"><b>Rep pace</b><div style="margin-top:8px">${seg('tempo', [['beginner', 'Beginner'], ['advanced', 'Advanced'], ['pro', 'Pro'], ['custom', 'Custom']])}</div></div>
     <p class="tiny muted">${esc(paceText())}</p>
@@ -1462,7 +1464,7 @@ function nextItem(withRest) {
   else announceSet();
 }
 function tick() {
-  if (!P || P.pauseAt) return; const now = Date.now(); const left = (P.end - now) / 1000;
+  if (!P || P.pauseAt) return; const now = Date.now(); const left = (P.end - now) / 1000; try { rmTick(now); } catch (e) { }
   const t = $('#ptime'), ring = $('#pring');
   if (P.phase === 'warm') {
     if (t) t.textContent = mmss(Math.ceil(left));
@@ -1497,6 +1499,36 @@ function tick() {
     }
     if (el >= v.max && !P.flags.done) { P.flags.done = 1; Voice.say([co && CLIPS.has('h_target') ? 'h_target' : 'time']); Voice.beep(1046, .3); }
   }
+}
+/* ---- Reminders: flashed on screen during every exercise; spoken (Kokoro Heart) in holds and rests, never over rep counting ---- */
+const RMD = {"all":[["rm_breathe","💨 Keep breathing: breathe out as you push"],["rm_joint","🛑 Burning is fine. Joint pain is not: stop"],["rm_brace","🧱 Brace your belly, ribs down"],["rm_quality","🎯 Quality over quantity: clean form only"],["rm_slow","🐢 Slow and controlled beats fast and sloppy"],["rm_face","😌 Relax your face and jaw"]],"hold":[["rm_last5","🔥 Last 5 seconds: make it a real fight (7/10)"],["rm_notall","⚖️ Long hold: strong, not all-out"],["rm_shake","〰️ Shaking is normal: your brain is calling in more muscle"],["rm_hard","📐 Hold the hard part, not the easy top"]],"burst":[["rm_burst","⚡ Nothing to everything, fast: 10/10, breathe out"]],"rest":[["rm_sip","💧 Sip some water"],["rm_shakeout","🤲 Shake out your arms and legs"],["rm_nose","🌬️ Slow breaths in through your nose"],["rm_next","👀 Picture the next set done perfectly"],["rm_oncall","📟 On call? Tap Pause any time: your workout waits"]],"v":{"pushup-hold":[["rm_ph1","🫸 Push the floor away the whole time"],["rm_ph2","🍑 Squeeze your glutes: no sagging hips"],["rm_ph3","💪 Elbows tucked in"]],"split-hold":[["rm_sh1","⬇️ Stay low, don’t drift up"],["rm_sh2","⬆️ Chest up, weight in the front heel"]],"hollow-hold":[["rm_hh1","🔒 Lower back glued to the floor"],["rm_hh2","👃 Breathe through your nose"],["rm_hh3","🦵 Back lifting? Bend your knees"]],"wall-hs":[["rm_hs1","🙌 Arms straight, push the floor away, grow tall"],["rm_hs2","🍑 Squeeze your glutes: don’t arch"],["rm_hs3","🩹 Wrists or shoulders hurt? Come down"]],"lsit-chair":[["rm_ls1","⬇️ Push the chairs away: shoulders down"],["rm_ls2","🚫 No shrugging"]],"dead-hang":[["rm_dh1","🤲 Relax into the hang, grip hard"]]},"slot":{"pushup":[["rm_pu1","📏 Body in one straight line"],["rm_pu2","💪 Elbows about 45°, not flared"]],"pullup":[["rm_pl1","⬇️ Full hang at the bottom"],["rm_pl2","🎯 Chin clears the bar, no kipping"]],"row":[["rm_rw1","🤏 Squeeze your shoulder blades together"],["rm_rw2","📏 Hips up, body straight"]],"dip":[["rm_dp1","⬇️ Shoulders down, away from your ears"],["rm_dp2","🛑 Only as deep as your shoulders like"]],"pike":[["rm_pk1","🔺 Hips high, head goes forward of your hands"]],"squat":[["rm_sq1","🦵 Knees follow your toes"],["rm_sq2","⬆️ Chest up, heels down"]],"split":[["rm_sp1","📏 Long stance, torso tall"],["rm_sp2","🦶 Push through the front heel"]],"rdl":[["rm_rd1","🍑 Hips back, flat back"],["rm_rd2","🦵 Soft knees, feel the hamstrings"]]}};
+const RM = { key: '', at: 0, n: 0, used: {} };
+function rmPool(v, kind) {
+  if (kind === 'rest') return RMD.rest.concat(RMD.all.slice(0, 2));
+  const own = (RMD.v[v.id] || []).concat(v.slot ? RMD.slot[v.slot] || [] : []);
+  if (v.type === 'time' && v.max <= 10) return RMD.burst.concat(own);
+  return own.concat(own, v.type === 'time' ? RMD.hold : [], RMD.all); // the exercise's own cues come up most
+}
+function rmPick(pool) { const fresh = pool.filter(x => !RM.used[x[0]]); const p = fresh.length ? fresh : (RM.used = {}, pool); const x = p[Math.floor(Math.random() * p.length)]; RM.used[x[0]] = 1; return x; }
+function rmFlash(txt) {
+  let el = document.getElementById('rmd');
+  if (!el) { el = document.createElement('div'); el.id = 'rmd'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = txt; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+}
+function rmTick(now) {
+  if (!P || P.pauseAt || P.stretchOnly || S.settings.remind === false) return;
+  const ph = P.phase, work = ph === 'hold' || ph === 'ready' || ph === 'coach', rest = ph === 'rest' && !P.restIntoNext;
+  if (!work && !rest) { RM.key = ''; return; }
+  const v = work ? curV() : null; if (work && !v) return;
+  const key = ph + ':' + P.i + ':' + P.set + ':' + (P.side || 0);
+  if (key !== RM.key) { RM.key = key; RM.n = 0; RM.at = now + (ph === 'hold' ? (v.max <= 10 ? 300 : 6000) : rest ? 4000 : 9000); }
+  if (now < RM.at) return;
+  const pool = rest ? rmPool(null, 'rest') : rmPool(v, 'work'), x = rmPick(pool);
+  rmFlash(x[1]);
+  // speak in holds (between the coach's time calls) and once per rest; rep sets get the flash only, so counting isn't drowned out
+  const speak = S.settings.voice && S.settings.remindVoice !== false && (ph === 'hold' ? (v.max <= 10 ? RM.n === 0 : RM.n < 3) : rest ? RM.n === 0 && (P.end - now) > 12000 : false);
+  if (speak) Voice.say([x[0]]);
+  RM.n++; RM.at = now + (ph === 'hold' ? 10000 : rest ? 20000 : 15000);
 }
 function cueCount(left) {
   const n = Math.ceil(left);
