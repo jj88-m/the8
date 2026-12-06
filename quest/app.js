@@ -1364,9 +1364,9 @@ function saveOp(id) {
 }
 function viewMap() {
   const act = P.checkins.find(c => !c.end), recent = P.checkins.filter(c => c.end).slice(-8).reverse();
-  return `<section class="card"><div class="row" style="margin:0 0 8px"><button class="btn small" data-act="whereami">📍 Where am I?</button><button class="btn ghost small" data-act="pickmode">${WK.pick ? 'Tap the map…' : '+ Drop a pin'}</button></div>
+  return `<section class="card"><div class="row" style="margin:0 0 8px"><button class="btn small" data-act="whereami">📍 Where am I?</button><button class="btn ghost small" data-act="pickmode">${WK.pick ? 'Tap the map…' : '📌 Pin on map'}</button></div>
     <div class="msearch"><input id="msq" placeholder="Search a place (e.g. Tagbilaran City Hall)"><button class="btn small" data-act="msearch">Search</button></div><div id="msres"></div>
-    <div id="map" class="map"></div><p class="tiny muted">Map © OpenStreetMap contributors. Your location is only read when you tap, and while a check-in is open with the app on screen. Phones can’t track a web app in the background, so open Life Quest when you arrive and when you leave.</p></section>
+    ${WK.showMap ? `<div id="map" class="map"></div><button class="btn ghost small" data-act="maphide" style="margin-top:6px">Hide map</button>` : `<button class="mapfold" data-act="mapshow"><span>🗺️</span><b>Show map</b><span class="tiny muted">${P.places.filter(p => p.lat != null).length} pinned places</span></button>`}<p class="tiny muted">Map © OpenStreetMap contributors. Your location is only read when you tap, and while a check-in is open with the app on screen. Phones can’t track a web app in the background, so open Life Quest when you arrive and when you leave.</p></section>
   <section class="card"><h2>My places</h2>${P.places.map(p => { const t = PLACE_TYPES[p.type] || PLACE_TYPES.other, xph = p.xph != null ? p.xph : t.xph, gph = p.gph != null ? p.gph : t.gph, stat = p.stat || t.stat; const h = P.checkins.filter(c => c.place === p.id && c.end).reduce((a, c) => a + c.hrs, 0); return `<button class="act" data-act="place" data-p="${p.id}"><span>${t.ic} ${esc(p.n)}<span class="tiny muted"> · ${p.lat != null ? 'pinned' : 'no pin'} · ${fmt(h * 10) / 10} h total</span></span><span class="tiny">${xph ? `<b style="color:${ST[stat].c}">+${xph} ${stat}/h</b>` : ''}${gph ? ` <b class="gold">+${gph}G/h</b>` : ''}${!xph && !gph ? '<span class="muted">verifies duty/OR</span>' : ''}</span></button>`; }).join('')}
     <button class="btn ghost small" data-act="newplace">+ Add a place</button></section>
   <section class="card"><h2>Check-ins</h2>${recent.map(c => `<div class="feed"><span class="tiny muted">${new Date(c.start).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}</span><span>${esc(placeById(c.place)?.n || '?')}</span><b>${c.hrs} h</b></div>`).join('') || '<p class="small muted">No check-ins yet.</p>'}</section>`;
@@ -1454,13 +1454,15 @@ document.addEventListener('click', e => {
     case 'whereami': whereAmI(); break;
     case 'checkin': checkIn(d.p); break;
     case 'checkout': checkOut(); break;
-    case 'pickmode': WK.pick = !WK.pick; WK.pickFor = null; render(); if (WK.pick) toast('Tap the map where the place is'); break;
+    case 'mapshow': WK.showMap = true; render(); break;
+    case 'maphide': WK.showMap = false; WK.pick = null; WK.map = null; render(); break;
+    case 'pickmode': WK.showMap = true; WK.pick = !WK.pick; WK.pickFor = null; render(); if (WK.pick) toast('Tap the map where the place is'); break;
     case 'newplace': if (d.here && WK.pos) placeSheet(null, { lat: WK.pos.lat, lng: WK.pos.lng, type: d.type }); else placeSheet(null, { type: d.type || 'other' }); break;
     case 'place': placeSheet(d.p); break;
     case 'plsave': savePlace(d.id); break;
     case 'pldel': if (confirm('Delete this place?')) { P.places = P.places.filter(p => p.id !== d.id); closeSheet(); save(); render(); } break;
     case 'plhere': getPos().then(p => { $('#pl-lat').value = p.lat; $('#pl-lng').value = p.lng; $('#pl-pos').textContent = `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} (±${p.acc} m)`; }).catch(er => toast(esc(er.message))); break;
-    case 'plpick': { const id = $('[data-act=plsave]').dataset.id; WK.pickFor = { id: id || null, preset: { n: $('#pl-n').value, type: $('#pl-t').value } }; WK.pick = true; closeSheet(); TAB = 'work'; WK.sub = 'map'; render(); toast('Tap the map where the place is'); break; }
+    case 'plpick': { const id = $('[data-act=plsave]').dataset.id; WK.pickFor = { id: id || null, preset: { n: $('#pl-n').value, type: $('#pl-t').value } }; WK.pick = true; WK.showMap = true; closeSheet(); TAB = 'work'; WK.sub = 'map'; render(); toast('Tap the map where the place is'); break; }
     case 'msearch': mapSearch(); break;
     case 'msgo': { const lat = +d.lat, lng = +d.lng; if (WK.map) WK.map.setView([lat, lng], 17); placeSheet(null, { lat, lng, n: d.n }); break; }
   }
