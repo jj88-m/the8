@@ -5,4 +5,4 @@ const slow=u=>/\/(audio|vendor|model|figs)\/|icon-/.test(u);
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=r.url;
  if(slow(u)){e.respondWith(caches.match(r,{ignoreSearch:true}).then(x=>x||fetch(r).then(res=>{if(res.ok){const cp=res.clone();caches.open(C).then(c=>c.put(r,cp))}return res})));return}
  // app code: network first so updates show immediately, cache when offline
- e.respondWith(fetch(r).then(res=>{if(res.ok&&(u.startsWith(self.location.origin)||u.includes('fonts.g'))){const cp=res.clone();caches.open(C).then(c=>c.put(r,cp))}return res}).catch(()=>caches.match(r,{ignoreSearch:true}).then(x=>x||caches.match('index.html'))))});
+ e.respondWith(fetch(r,{cache:"no-cache"}).then(res=>{if(res.ok&&(u.startsWith(self.location.origin)||u.includes('fonts.g'))){const cp=res.clone();caches.open(C).then(c=>c.put(r,cp))}return res}).catch(()=>caches.match(r,{ignoreSearch:true}).then(x=>x||caches.match('index.html'))))});
