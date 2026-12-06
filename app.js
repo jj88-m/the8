@@ -1750,7 +1750,7 @@ async function bodySnapThisWeek() { // the week's picture is kept so you can com
 function exportWeek() {
   try {
     const out = { made: Date.now(), days: [], goal: prof().goal, perWeek: S.plan.perWeek || (GOALS[prof().goal] || {}).perWeek || 3 };
-    const d0 = new Date(); for (let i = 0; i < 7; i++) { const d = new Date(d0); d.setDate(d.getDate() + i); const p = usePlan() ? planFor(d) : null, r = todayRoutine(d); out.days.push({ k: dkey(d), t: p ? p.t : (r ? 'work' : 'rest'), name: r ? r.name : '', light: !!(p && p.lightTag), why: p && p.why || '' }); }
+    const d0 = startOfWeek(new Date()); out.wk = dkey(d0); for (let i = 0; i < 7; i++) { const d = new Date(d0); d.setDate(d.getDate() + i); const p = usePlan() ? planFor(d) : null, r = todayRoutine(d); out.days.push({ k: dkey(d), t: p ? p.t : (r ? 'work' : 'rest'), name: r ? r.name : '', light: !!(p && p.lightTag), why: p && p.why || '' }); }
     const ws = startOfWeek(new Date()); let done14 = 0, plan14 = 0; for (let i = 1; i <= 14; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (S.sessions.some(s => dkey(s.start) === dkey(d))) done14++; const p = usePlan() ? planFor(d) : null; if (p ? p.t === 'work' : todayRoutine(d)) plan14++; }
     out.done14 = done14; out.plan14 = plan14; out.ready = slotReadiness().map(x => x.kind === 'level' ? x.next.name : x.v.name);
     out.hard = tooHard().map(x => SLOT[x.slot].name); out.tier = isoTier(); out.retest = retestDue(); out.holdWeeks = holdBestByWeek('pushup-hold', 4).map(x => x.v);

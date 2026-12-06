@@ -222,6 +222,7 @@ async function viewLibrary() {
   const id = ident();
   return `${!id ? `<section class="card"><h2>Welcome</h2><p class="small">Open Life Quest once on this device and create your character, then come back.</p><a class="btn" href="../quest/">Open Life Quest</a></section>`
     : !id.member ? `<section class="card warn"><h2>Link to Life Quest</h2><p class="small">Cloud features (Claude processing, syncing your iPhone/iPad/laptop) use your Life Quest party. In Life Quest → Party → <b>Start a party</b> (it works with just you).</p><p class="tiny muted">Reading and listening work offline without it.</p><a class="btn small" href="../quest/">Open Life Quest</a></section>` : ''}
+   ${planCard()}
    <section class="card"><div class="row" style="margin:0;justify-content:space-between"><h2 style="margin:0">My library</h2><button class="btn small" data-act="import">+ Add a book</button></div><p class="tiny muted" style="margin:4px 0 0">How? <a href="../help/#add-book">Adding books</a> · <a href="../help/#google-drive">Files from Google Drive</a> · <a href="../help/#book-pack">Book packs</a></p>
     ${S.books.map(b => { const n = b.chapters.length, done = b.chapters.filter(c => c.status === 'done').length, pass = b.chapters.filter(c => ((kv(`pass:${b.id}:${c.idx}`) || {}).n || 0) >= 1).length; return `<button class="book" data-act="book" data-b="${b.id}"><span class="cover">${esc(b.title[0] || '?')}</span><span class="bt"><b>${esc(b.title)}</b><span class="tiny muted">${n} chapters · ${done}/${n} processed by Claude · ${pass}/${n} passed</span><span class="pbar"><i style="width:${n ? pass / n * 100 : 0}%"></i></span></span></button>`; }).join('') || '<p class="small muted">No books yet. Add a PDF — it’s read on this device, split into chapters and saved for offline use.</p>'}
    </section>
@@ -476,6 +477,14 @@ function endQuiz() {
 }
 
 /* ---------- flashcards (spaced repetition) ---------- */
+function planCard() { // this week's study plan, made by Life Quest from your progress, duty days and exam date
+  let w = null; try { w = JSON.parse(localStorage.getItem('lq.weekplan.v1') || 'null'); } catch (e) { }
+  if (!w || !w.study) return '';
+  const t = dkey(), d = new Date(), wk = (() => { const x = new Date(d); x.setHours(12); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return dkey(x); })(); if (w.wk !== wk) return '';
+  return `<section class="card"><div class="row" style="margin:0;justify-content:space-between"><h2 style="margin:0">📅 This week</h2><a class="btn small" href="../quest/">Life Quest</a></div>
+   ${w.study.filter(x => x.what).map(x => `<div class="plrow${x.k === t ? ' today' : ''}"><b>${esc(x.day)}</b><span class="small">${esc(x.what)}</span></div>`).join('')}
+   ${(w.studyNotes || []).map(n => `<p class="tiny muted" style="margin:6px 0 0">${esc(n)}</p>`).join('')}</section>`;
+}
 async function dueCards(limit = 60) {
   const out = [], today = dkey();
   for (const b of S.books) for (const c of b.chapters) { const ch = await getCh(b.id, c.idx); (ch.cards || []).forEach((cd, n) => { const k = `srs:${b.id}:${c.idx}:${n}`, s = kv(k); if (!s || s.due <= today) out.push({ k, f: cd.f, b: cd.b, src: cd.src, ch: c.title, isNew: !s }); }); }

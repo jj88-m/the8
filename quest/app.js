@@ -570,6 +570,95 @@ function radar(sv, size = 230) {
 }
 
 /* ---------- HERO (Today) ---------- */
+/* ======== WEEKLY PLAN: training (The 8 + holds) and studying (Study Hall), from real progress, duty days and the exam date ======== */
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function studyState() {
+  const S = readJSON('studyhall.v1'); if (!S || !S.books) return null;
+  const kv = k => (S.kv || {})[k] || null, books = [];
+  for (const b of S.books) {
+    const ch = (b.chapters || []).map(c => { const pr = kv(`pass:${b.id}:${c.idx}`) || {}, miss = (kv(`miss:${b.id}:${c.idx}`) || {}).q || []; return { idx: c.idx, title: c.title, ready: c.status === 'done', passes: pr.n || 0, best: pr.best || 0, miss: miss.length, read: !!(kv(`read:${b.id}:${c.idx}`) || {}).done, lis: !!(kv(`lis:${b.id}:${c.idx}`) || {}).done }; });
+    books.push({ id: b.id, title: b.title, ch });
+  }
+  let rev7 = 0; for (let i = 0; i < 7; i++) rev7 += ((kv('rev:' + addDays(dkey(), -i)) || {}).n || 0);
+  const exams = Object.keys(S.kv || {}).filter(k => k.startsWith('exam:')).length;
+  return { books, rev7, exams };
+}
+function examDate() { return (P.settings && P.settings.examDate) || '2027-09-01'; }
+function weekPlan(force) {
+  const wk = weekKey(), old = readJSON('lq.weekplan.v1');
+  const raw = (localStorage.getItem('studyhall.v1') || '').length + ':' + (localStorage.getItem('the8.week.v1') || '').length + ':' + JSON.stringify(P.duty || {}).length + ':' + examDate() + ':' + dkey();
+  if (!force && old && old.wk === wk && old.sig === raw && old.who === P.id) return old;
+  const days = [...Array(7)].map((_, i) => addDays(wk, i)), isDuty = k => !!(P.duty || {})[k], postDuty = k => isDuty(addDays(k, -1)) && !isDuty(k);
+  const T8 = readJSON('the8.week.v1'), t8day = k => T8 && T8.days ? T8.days.find(d => d.k === k) : null;
+  const train = [], study = [], trainNotes = [], studyNotes = [];
+  // ---- training ----
+  const adh = T8 && T8.plan14 ? T8.done14 / T8.plan14 : null;
+  const holdsA = new Set(), holdsB = new Set(), free = days.filter(k => !isDuty(k) && !postDuty(k));
+  if (T8 && T8.hasIso) { // video plan: Holds A Mon & Fri, Holds B Wed — moved to the nearest free day when on duty
+    const near = (want, taken) => { for (const off of [0, 1, -1, 2, -2]) { const k = addDays(wk, want + off); if (days.includes(k) && free.includes(k) && !taken.has(k)) return k; } return null; };
+    const taken = new Set(), a1 = near(0, taken); if (a1) { holdsA.add(a1); taken.add(a1); } const b1 = near(2, taken); if (b1) { holdsB.add(b1); taken.add(b1); } const a2 = near(4, taken); if (a2) holdsA.add(a2);
+  }
+  days.forEach((k, i) => {
+    const d = t8day(k), parts = [];
+    if (isDuty(k)) parts.push('🩺 Duty — 1-min hold snack between cases (optional)');
+    else if (postDuty(k)) parts.push('🧘 Post-duty: stretches + 20-min walk' + (T8 && T8.hasIso ? ' · 5-min holds if you slept' : ''));
+    else if (d && d.t === 'work') parts.push('💪 ' + d.name.replace(/ · .*$/, '') + (d.light ? ' (light)' : ''));
+    else if (d && (d.t === 'recover' || d.t === 'rest')) parts.push(d.t === 'recover' ? '🧘 Recovery stretches + walk' : '· Rest');
+    else parts.push('· Rest');
+    if (holdsA.has(k)) parts.push('⏱ Holds A (~15 min)'); if (holdsB.has(k)) parts.push('⏱ Holds B (~15 min)');
+    if (!isDuty(k) && !(d && d.t === 'work') && !holdsA.has(k) && !holdsB.has(k) && !postDuty(k)) parts.push('🌙 Evening mobility (5 min)');
+    train.push({ k, day: WD[i], what: parts.join(' · ') });
+  });
+  if (adh != null) trainNotes.push(adh >= 0.9 ? `Last 2 weeks: ${T8.done14}/${T8.plan14} workouts — excellent, keep the same plan.` : adh >= 0.6 ? `Last 2 weeks: ${T8.done14}/${T8.plan14} workouts — solid. Protect the first workout of the week.` : `Last 2 weeks: ${T8.done14}/${T8.plan14} workouts. Aim for just the bolded sessions this week; the 30-minute option counts.`);
+  if (T8 && T8.ready && T8.ready.length) trainNotes.push('Ready to level up: ' + T8.ready.slice(0, 3).join(', ') + '.');
+  if (T8 && T8.hard && T8.hard.length) trainNotes.push('Felt too hard lately: ' + T8.hard.join(', ') + ' — take the easier version.');
+  if (T8 && T8.retest) trainNotes.push(T8.retest === 'first' ? 'Do the push-up hold test once to set your hold level.' : '4-week push-up hold retest is due.');
+  if (T8 && T8.holdWeeks) { const h = T8.holdWeeks.filter(x => x != null); if (h.length >= 2) trainNotes.push(`Push-up hold: ${h[0]} s → ${h[h.length - 1]} s over the last weeks.`); }
+  // ---- studying ----
+  const SS = studyState(), weeksLeft = Math.max(1, Math.round((new Date(examDate() + 'T12:00') - Date.now()) / (7 * 864e5)));
+  if (!SS || !SS.books.length) { days.forEach((k, i) => study.push({ k, day: WD[i], what: i === 0 ? '📚 Add your first book in Study Hall' : '' })); studyNotes.push('Add the SGOP Handbook in Study Hall and the plan fills in automatically.'); }
+  else {
+    const all = SS.books.flatMap(b => b.ch.map(c => Object.assign({ book: b.title.replace(/ - Study Hall$/i, '').slice(0, 28) }, c)));
+    const todo = all.filter(c => c.passes < 1), second = all.filter(c => c.passes === 1), weak = all.filter(c => c.passes >= 1 && (c.best < 90 || c.miss >= 3));
+    const reviewWeeks = Math.min(8, Math.max(2, Math.round(weeksLeft * 0.15))), learnWeeks = Math.max(1, weeksLeft - reviewWeeks);
+    const firstPerWk = Math.ceil(todo.length / learnWeeks), secondPerWk = Math.ceil(second.length / Math.max(1, weeksLeft - 1));
+    const per = Math.max(todo.length ? 2 : 0, Math.min(10, firstPerWk)) + (todo.length ? 0 : Math.min(6, secondPerWk));
+    const queue = (todo.length ? todo : second).slice(0, per);
+    const slots = days.map(k => isDuty(k) ? 0 : postDuty(k) ? 1 : 2), totalSlots = slots.reduce((a, b) => a + b, 0);
+    let q = 0;
+    days.forEach((k, i) => {
+      const parts = [];
+      if (isDuty(k)) parts.push('🃏 20 flashcards in a quiet moment');
+      else {
+        for (let s = 0; s < slots[i] && q < queue.length && (q < Math.ceil(queue.length * (i + 1) / 6) || i >= 5); s++, q++) { const c = queue[q]; parts.push(`${postDuty(k) ? '🎧' : '📖'} ${c.book} ch ${c.idx + 1}: ${c.title.slice(0, 40)}${c.passes ? ' (2nd pass)' : ''}`); }
+        parts.push('🃏 20 flashcards');
+        if (i === 6 && weak.length) parts.push(`🔁 Retake quiz: ${weak.slice(0, 2).map(c => 'ch ' + (c.idx + 1)).join(', ')}`);
+        if (i === 6 && all.filter(c => c.passes >= 1).length >= 5) parts.push('⏱ Mock exam (≤40 Q)');
+      }
+      study.push({ k, day: WD[i], what: parts.join(' · ') });
+    });
+    while (q < queue.length) { const i = days.findIndex((k, j) => slots[j] > 0 && j >= 5) >= 0 ? 5 : days.findIndex(k => !isDuty(k)); if (i < 0) break; const c = queue[q++]; study[i].what = `📖 ${c.book} ch ${c.idx + 1}: ${c.title.slice(0, 40)} · ` + study[i].what; }
+    const passed = all.length - todo.length;
+    studyNotes.push(`${passed}/${all.length} chapters passed · exam about ${weeksLeft} weeks away (${examDate()}) → ${todo.length ? `${Math.max(2, firstPerWk)} new chapters a week, then ${reviewWeeks} weeks of review` : `second passes now: ${Math.min(6, secondPerWk)} a week`}.`);
+    if (all.some(c => !c.ready)) studyNotes.push(`${all.filter(c => !c.ready).length} chapters still waiting for Claude's summaries — read them anyway; quizzes unlock when processed.`);
+    if (SS.rev7 < 60) studyNotes.push(`Flashcards last 7 days: ${SS.rev7}. Daily 20 keeps them from piling up.`);
+    if (days.some(postDuty)) studyNotes.push('🎧 Post-duty days: listen during the drive instead of reading.');
+  }
+  const plan = { wk, sig: raw, who: P.id, made: Date.now(), train, study, trainNotes, studyNotes, exam: examDate() };
+  try { localStorage.setItem('lq.weekplan.v1', JSON.stringify(plan)); } catch (e) { }
+  return plan;
+}
+function weekPlanCard() {
+  if (P.world !== 'jj' && !readJSON('studyhall.v1') && !readJSON('the8.state.v1')) return '';
+  const w = weekPlan(), t = dkey();
+  return `<section class="card wplan"><div class="mhead"><h2>📅 This week’s plan</h2><button class="btn sm ghost" data-act="wpre">↻</button></div>
+   <p class="tiny muted">Recommended from your progress in The 8 and Study Hall, your duty days and your exam date. Updates as you go.</p>
+   ${w.train.map((x, i) => `<div class="wpday${x.k === t ? ' today' : ''}${(P.duty || {})[x.k] ? ' duty' : ''}"><b>${x.day}<span class="tiny muted"> ${x.k.slice(8)}</span></b><div><div class="small">${esc(x.what)}</div>${w.study[i] && w.study[i].what ? `<div class="small st">${esc(w.study[i].what)}</div>` : ''}</div></div>`).join('')}
+   ${w.trainNotes.length ? `<h4>Training</h4><ul class="small">${w.trainNotes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+   ${w.studyNotes.length ? `<h4>Studying</h4><ul class="small">${w.studyNotes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+   <p class="tiny muted">Every morning: 🕊 devotion · free days: 🎵 15 min music for the Serene buff. Exam date for pacing: <input type="date" data-act="examdate" value="${w.exam}" style="width:auto"></p></section>`;
+}
 function viewHero() {
   const sv = stats(), lv = level(), tx = totalXp(), lo = levelXp(lv), hi = levelXp(lv + 1);
   const t = dkey(), fortuneDone = P.fortune.d === t, shield = P.shield[t];
@@ -591,6 +680,7 @@ function viewHero() {
     </div>
   </section>
   ${witnessBanner()}
+  ${weekPlanCard()}
   ${(P.examQ || []).length ? `<button class="card witness" data-act="exams"><b>⏱ ${P.examQ.length} mock exam result${P.examQ.length > 1 ? 's' : ''} from Study Hall</b><span class="tiny muted">Latest ${P.examQ[0].score}% — choose the boss it attacks</span></button>` : ''}
   ${new Date().getHours() < 12 || BRIEF ? `<button class="card brief" data-act="brief"><b>${BRIEF ? '⏹ Stop briefing' : P.briefed === t ? '▶ Replay morning briefing' : '▶ Morning briefing'}</b><span class="tiny muted">${P.duty && P.duty[t] ? 'Duty day at ' + esc(placeById(P.duty[t].h)?.n || 'the hospital') : 'Narrated by Heart: duty, rust, streak, bosses'}</span></button>` : ''}
   ${!fortuneDone ? `<button class="card fortune" data-act="fortune"><b>☘ Daily fortune</b><span class="tiny muted">Roll for LUK and a little Gold</span></button>` : ''}
@@ -994,6 +1084,7 @@ function viewParty() {
       <div class="row"><button class="btn small" data-act="pinvite">Invite (share code)</button><button class="btn ghost small" data-act="prefresh">Refresh</button></div>
       ${cp ? `<div class="party">${cp.members.map(m => partyCard(m.id === P.cloud.member ? cardOf(P) : Object.assign({ sv: {}, lv: 1, cls: '', hue: 42, streak: 0, quests: 0 }, m.card, { t: new Date(m.at).getTime() }), m.id === P.cloud.member, null, false, m.id)).join('')}</div>` : '<p class="small muted">Loading party…</p>'}
       ${Cloud.err ? `<p class="tiny warn">Offline or error: ${esc(Cloud.err)}</p>` : ''}</section>
+      ${cp ? holdChallenge(cp) : ''}
       <section class="card"><h2>🤝 Shared party quests</h2><p class="tiny muted">Anyone in the party can tick steps. When every step is done, each member gets +60 CHA +20 WIS +40 G.</p>
       ${cp ? cp.quests.map(q => `<div class="pq ${q.completed ? 'done' : ''}"><b>${q.completed ? '✓ ' : ''}${esc(q.title)}</b>${q.steps.map((s, i) => `<label class="step"><input type="checkbox" data-act="pstep" data-q="${q.id}" data-i="${i}" ${q.done[i] ? 'checked' : ''}> <span>${esc(s)}</span></label>`).join('')}<button class="x small" data-act="pdel" data-q="${q.id}">Remove</button></div>`).join('') || '<p class="small muted">No shared quests yet.</p>' : ''}
       <button class="btn small" data-act="padd">+ New party quest</button></section>
@@ -1006,7 +1097,23 @@ function viewParty() {
   <section class="card"><h2>Leaderboard (this week)</h2>${leaderboard()}</section>`;
 }
 function cardOf(p) {
-  const keep = P; P = p; const sv = stats(), c = { id: p.id, name: p.name, lv: level(), cls: heroClass(sv), sv, title: p.title || '', hue: p.hue, gold: p.gold, streak: p.streak.cur, quests: allQuests().filter(q => qs(q.id).status === 'done').length, wk: weekXp(p), t: Date.now() }; P = keep; return c;
+  const keep = P; P = p; const sv = stats(), c = { id: p.id, name: p.name, lv: level(), cls: heroClass(sv), sv, title: p.title || '', hue: p.hue, gold: p.gold, streak: p.streak.cur, quests: allQuests().filter(q => qs(q.id).status === 'done').length, wk: weekXp(p), hold: p === P ? holdSec(0) : 0, holdPrev: p === P ? holdSec(1) : 0, holdWk: weekKey(), t: Date.now() }; P = keep; return c;
+}
+function holdSec(off) { // isometric hold seconds logged in The 8 this week (off = 0) or last week (off = 1)
+  const s = readJSON('the8.state.v1'); if (!s || !s.sessions) return 0;
+  const a = new Date(addDays(weekKey(), -7 * off) + 'T00:00').getTime(), b = a + 7 * 864e5; let t = 0;
+  s.sessions.forEach(x => { if (x.start >= a && x.start < b) (x.ex || []).forEach(e => e.sets.forEach(st => { t += st.s || 0; })); });
+  return t;
+}
+function holdChallenge(cp) {
+  const rows = cp.members.map(m => { const c = m.id === P.cloud.member ? cardOf(P) : (m.card || {}); const cur = c.holdWk === weekKey(); return { id: m.id, name: c.name || m.name || 'Hero', me: m.id === P.cloud.member, now: cur ? c.hold || 0 : 0, prev: cur ? c.holdPrev || 0 : (c.holdWk === addDays(weekKey(), -7) ? c.hold || 0 : 0) }; });
+  if (rows.length < 2) return '';
+  const top = Math.max(...rows.map(r => r.now), 1), lastTop = Math.max(...rows.map(r => r.prev)), lastWin = rows.filter(r => r.prev === lastTop && lastTop > 0);
+  const mine = rows.find(r => r.me), lw = addDays(weekKey(), -7), canClaim = mine && lastWin.some(r => r.me) && !(P.holdWon || {})[lw];
+  return `<section class="card"><h2>⏱ Weekly hold challenge</h2><p class="tiny muted">Total seconds of isometric holds logged in The 8 this week (Mon–Sun). Winner gets +20 STR +10 CHA.</p>
+   ${rows.sort((x, y) => y.now - x.now).map((r, i) => `<div class="hc"><span>${i === 0 && r.now ? '👑' : '·'} <b>${esc(r.name)}</b>${r.me ? ' (you)' : ''}</span><div class="hcbar"><i style="width:${r.now / top * 100}%"></i></div><span class="small">${Math.floor(r.now / 60)}:${String(r.now % 60).padStart(2, '0')}</span></div>`).join('')}
+   ${lastWin.length ? `<p class="tiny muted" style="margin-top:6px">Last week: ${lastWin.map(r => esc(r.name)).join(' & ')} won with ${Math.round(lastTop / 60)} min.</p>` : ''}
+   ${canClaim ? `<button class="btn small" data-act="holdclaim" data-w="${lw}">🏆 Claim last week’s win</button>` : ''}</section>`;
 }
 function weekXp(p) { const since = new Date(weekKey() + 'T00:00').getTime(); return p.log.filter(x => x.t >= since && x.a !== 'rust').reduce((a, x) => a + Object.values(x.xp || {}).reduce((b, v) => b + Math.max(0, v), 0), 0); }
 function partyCard(c, me, pid, remote, cid) {
@@ -1781,6 +1888,8 @@ document.addEventListener('click', e => {
     case 'undo': undoLog(d.id); break;
     case 'open8': location.href = '../'; break;
     case 'openmusic': location.href = '../music/'; break;
+    case 'wpre': weekPlan(true); render(); toast('Plan refreshed'); break;
+    case 'holdclaim': P.holdWon = Object.assign({}, P.holdWon, { [d.w]: 1 }); gain({ STR: 20, CHA: 10 }, { a: 'holdwin', n: '⏱ Won the weekly hold challenge' }, { nocap: true }); save(); render(); break;
     case 'dvplay': dvPlay(); break;
     case 'dvamen': dvAmen(); break;
     case 'dvtogether': proofSheet(actionSpec('praytogether')); break;
@@ -1836,6 +1945,7 @@ function onChange(el, a, d) {
   if (a === 'bookch') { const b = P.books.find(x => x.id === d.b), n = clamp(+el.value || 1, 1, 300); b.done = b.done.slice(0, n).concat(Array(Math.max(0, n - b.done.length)).fill(0)); b.ch = n; save(); bookSheet(d.b); }
   if (a === 'meas') { const v = parseFloat(el.value); if (d.k === 'hcm') P.hcm = v || ''; else { const k = dkey(); let r = P.body.find(x => x.d === k); if (!r) P.body.push(r = { d: k }); r[d.k] = v; } save(); render(); }
   if (a === 'cap') { P.settings.cap = clamp(+el.value || 200, 50, 2000); save(); }
+  if (a === 'examdate') { P.settings.examDate = el.value || '2027-09-01'; save(); weekPlan(true); render(); }
   if (a === 'hearthset') { P.settings.hearth = clamp(Math.round(+el.value || 7), 1, 60); save(); render(); }
   if (a === 'rename') { P.name = el.value.trim() || P.name; save(); render(); }
   if (a === 'hue') { P.hue = +el.value; save(); render(); }
@@ -1880,5 +1990,5 @@ if (P && P.cloud) setTimeout(() => { Cloud.push(true); Cloud.pull(true); }, 1500
 if (P && !P.cloud && P.needCloud) setTimeout(() => Cloud.create().then(() => { P.needCloud = 0; save(); render(); }).catch(() => { }), 2000);
 document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.cloud) Cloud.push(true); if (!document.hidden && P) { importThe8(); importStudy(); importMusic(); render(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
-window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, importStudy: () => importStudy(), importMusic: () => importMusic(), tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
+window.LQ = { get P() { return P; }, get DB() { return DB; }, stats, level, gain, render, importThe8, importStudy: () => importStudy(), importMusic: () => importMusic(), holdChallenge: c => holdChallenge(c), holdSec: o => holdSec(o), weekPlan: f => weekPlan(f), tick, pollClaims: () => pollClaims(), alarmDays: n => alarmDays(n), briefingClips: () => briefingClips(), get WIT() { return WIT; } }; // for tests
 })();
