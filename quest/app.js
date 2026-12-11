@@ -405,6 +405,8 @@ function autoProgress(q) { // returns [cur, target] or null
       if (!s) return [0, 1];
       if (a[1] === 'sessions') return [(s.sessions || []).length, +a[2]];
       if (a[1] === 'level') { const cur = ladderPos(a[2], (s.levels || {})[a[2]]), need = ladderPos(a[2], a[3]); return [Math.min(cur, need), need]; }
+      if (a[1] === 'hold') { const ids = a[2].split(','); let best = 0; for (const ss of s.sessions || []) for (const e of ss.ex || []) if (ids.includes(e.v)) for (const x of e.sets || []) best = Math.max(best, x.s || 0); return [Math.min(best, +a[3]), +a[3]]; }
+      if (a[1] === 'routine') return [Math.min((s.sessions || []).filter(x => x.rid === a[2]).length, +a[3]), +a[3]];
       if (a[1] === 'reps') { let best = 0; for (const ss of s.sessions || []) for (const e of ss.ex || []) if (e.v === a[2]) for (const x of e.sets || []) best = Math.max(best, x.r || 0); best = Math.max(best, a[2] === 'pullup' && P.pbs.pullmax ? P.pbs.pullmax.v : 0); return [Math.min(best, +a[3]), +a[3]]; }
       return null;
     }
@@ -1476,7 +1478,7 @@ const SUGG_JJ = {
   edu: ['Pass the gyne-onco fellowship entrance exam (Oct 2027)', 'Finish the SGOP Treatment Handbook twice', 'Complete the AI-engineer course', 'Read one journal article or guideline update a week', 'Earn a colposcopy or ultrasound certificate'],
   career: ['Get accepted into gyne-onco fellowship (UP-PGH or JRRMMC)', 'Publish a case report or research paper', 'Present a paper or poster at the POGS convention', 'Build a referral network with Bohol physicians', 'Grow clinic hours and private patients'],
   health: ['Sleep 7+ hours on non-duty nights', 'Get a yearly check-up and labs', 'Bring my waist under half my height', 'Hit my protein target 5 days a week', 'Cut caffeine after 2 pm on non-duty days'],
-  fit: ['First strict pull-up, then 10 in a row', '3 workouts a week for 12 weeks', 'Build the backyard calisthenics rig', 'Run 5 km without stopping', '200 jump-rope skips without a miss'],
+  fit: ['Doing an L-sit', 'First strict pull-up, then 10 in a row', '3 workouts a week for 12 weeks', 'Build the backyard calisthenics rig', 'Run 5 km without stopping', '200 jump-rope skips without a miss'],
   family: ['A date with my spouse every week', '30 minutes of play with my child every day', 'A family trip every quarter', 'One phone-free family day a month', 'Help my spouse reach her own goals'],
   finance: ['Save a 6-month emergency fund', 'Monetize the YouTube channel', 'Start PBOG review tutoring as side income', 'Set up life/health insurance and retirement savings', 'Finish the roof renovation within budget'],
   skills: ['Play one full song on the piano', 'Intracorporeal knot under 2 minutes', 'Improve obstetric ultrasound skills', 'Speak confidently in lectures and interviews', 'Cook 10 healthy meals well'],
@@ -1486,7 +1488,7 @@ const SUGG_ANY = {
   edu: ['Finish a course or certificate', 'Read 12 books this year', 'Pass my next big exam', 'Learn a new language', 'Study 1 hour a day, 5 days a week'],
   career: ['Get a promotion or new role', 'Build a professional network', 'Start a side project', 'Update my CV and portfolio', 'Find a mentor'],
   health: ['Sleep 7+ hours a night', 'Get a yearly check-up', 'Drink enough water every day', 'Eat vegetables at 2 meals a day', 'Reach a healthy waist size'],
-  fit: ['3 workouts a week', 'First full push-up, then 20', 'Walk 8,000 steps a day', 'Run 5 km', 'Stretch 10 minutes daily'],
+  fit: ['3 workouts a week', 'Doing an L-sit', 'First full push-up, then 20', 'Walk 8,000 steps a day', 'Run 5 km', 'Stretch 10 minutes daily'],
   family: ['Weekly family day', 'Call my parents every week', 'A trip together each quarter', 'Phone-free dinners', 'Celebrate small wins together'],
   finance: ['Save a 3–6 month emergency fund', 'Pay off a debt', 'Track every expense for a month', 'Start investing', 'Earn a side income'],
   skills: ['Learn an instrument', 'Learn to cook 10 dishes', 'Public speaking', 'Learn to code with AI', 'A creative hobby'],
@@ -1497,6 +1499,7 @@ function initProfile() {
   P.profile = P.profile || (P.world === 'jj' ? { name: 'Janus June A. Madrid, M.D.', occupation: 'OB-GYN physician and surgeon', stage: 'Board-certified / graduate', specialty: 'Obstetrics & Gynecology', workplace: 'Garcia Memorial Provincial Hospital', city: 'Baclayon, Bohol', birth: '', motto: '', wake: '05:30' } : { name: P.name, occupation: '', stage: '', specialty: '', workplace: '', city: '', birth: '', motto: '', wake: '06:00' });
   P.goalTabs = P.goalTabs || GOAL_TABS.map(([id, n, ic, st]) => ({ id, n, ic, st }));
   P.goals = P.goals || []; P.freeze = P.freeze || 0;
+  if (P.world === 'jj' && !P.lsitGoal) { P.lsitGoal = 1; if (!P.goals.some(g => g.q === 'b13')) P.goals.push({ id: uid('g'), tab: 'fit', t: 'Doing an L-sit', why: 'From the “L-sit in 4 months” reel: core, hip flexors and pressing strength in one skill.', due: '2027-04', steps: ['Run the L-sit Path in The 8 (Tue & Sat)', 'Tuck L-sit 15 s', 'One-leg L-sit 10 s', 'Full L-sit 10 s'], q: 'b13' }); }
 }
 const ageOf = b => { if (!b) return ''; const d = new Date(b), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--; return a; };
 function profileSheet() {

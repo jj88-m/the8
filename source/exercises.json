@@ -806,6 +806,198 @@
     "Pull up as hard as you can, as fast as you can — like ripping it in half.",
     "Hold 3–5 s while breathing out, then relax. Five pulls."
    ]
+  },
+  {
+   "id": "ls-stretch",
+   "name": "Seated pike stretch",
+   "type": "time",
+   "min": 30,
+   "max": 45,
+   "equip": [],
+   "cue": "Sit tall with your legs straight and together, knees locked. Fold forward from the hips and reach for your toes. Breathe out and sink a little deeper each breath.",
+   "steps": [
+    "Sit on the floor with your legs straight and together.",
+    "Lock your knees and point or flex your toes.",
+    "Fold forward from the hips, reaching toward your feet. Keep your back long.",
+    "Breathe out to sink a little deeper. No bouncing."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "ls-toetap",
+   "name": "Pike toe taps",
+   "type": "reps",
+   "min": 10,
+   "max": 16,
+   "equip": [],
+   "cue": "Hands on the floor, hips high in a pike, legs straight. Lift one foot and tap it toward your hands, then the other. Count every tap.",
+   "steps": [
+    "Start in a pike: hands on the floor (or parallettes), hips high, legs straight.",
+    "Shift your weight into your hands and lift one foot.",
+    "Tap that foot in toward your hands, then put it back. Switch feet.",
+    "Keep your hips high and knees straight. Count every tap."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "ls-hop",
+   "name": "Compression hops",
+   "type": "reps",
+   "min": 6,
+   "max": 10,
+   "equip": [],
+   "cue": "From a pike with your weight in your hands, hop both feet in toward your hands, squeezing your thighs to your chest. Land softly and keep your hips high.",
+   "steps": [
+    "Start in a pike with your hands on the floor or parallettes, shoulders over your hands.",
+    "Lean into your hands and hop both feet in toward them.",
+    "Squeeze your thighs up to your chest in the air.",
+    "Land softly, walk or hop back, and repeat."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "ls-floatback",
+   "name": "Float backs",
+   "type": "reps",
+   "min": 4,
+   "max": 8,
+   "equip": [
+    "parallettes"
+   ],
+   "cue": "Crouch between the parallettes with your arms locked. Lean your shoulders forward and float your feet back to a plank without stepping. Come back with control.",
+   "steps": [
+    "Crouch between the parallettes, hands on the handles, arms locked.",
+    "Lean your shoulders forward past your hands.",
+    "Lift your feet and float them back to a plank, without stepping.",
+    "Hop or step back to the crouch. Smooth and controlled."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "ls-fold",
+   "name": "Single-leg fold to L-sit",
+   "type": "reps",
+   "min": 4,
+   "max": 6,
+   "perSide": true,
+   "equip": [
+    "parallettes"
+   ],
+   "cue": "Crouch between the parallettes. Push down, lift your hips, and shoot one straight leg forward. Hold one second, then return. Switch legs after the set.",
+   "steps": [
+    "Crouch between the parallettes, hands on the handles.",
+    "Push the handles down so your hips lift off your heels.",
+    "Shoot one leg straight out in front, knee locked. Hold 1 second.",
+    "Fold back to the crouch. Do all reps, then switch legs."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "ls-legraise",
+   "name": "Seated leg raises",
+   "type": "reps",
+   "min": 8,
+   "max": 12,
+   "equip": [],
+   "cue": "Sit with your legs straight, hands flat beside your knees. Lean back a little and lift both straight legs off the floor. Lower slowly.",
+   "steps": [
+    "Sit tall with straight legs, hands flat on the floor beside your knees.",
+    "Lean back slightly and lock your knees.",
+    "Lift both legs off the floor as high as you can.",
+    "Pause, then lower slowly. Knees stay straight the whole time."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "ls-slraise",
+   "name": "Single-leg raises (seated)",
+   "type": "reps",
+   "min": 8,
+   "max": 12,
+   "perSide": true,
+   "equip": [
+    "parallettes"
+   ],
+   "cue": "Sit between the parallettes, legs straight. Lift one straight leg as high as you can, toes pointed. Pause, lower slowly. Switch legs after the set.",
+   "steps": [
+    "Sit between the parallettes with your legs straight.",
+    "Hands on the handles beside your hips.",
+    "Lift one straight leg as high as you can, toes pointed. Pause.",
+    "Lower slowly. Do all reps, then switch legs."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "ls-hiplift",
+   "name": "Supported hip lifts",
+   "type": "reps",
+   "min": 5,
+   "max": 8,
+   "equip": [
+    "parallettes"
+   ],
+   "cue": "Sit between the parallettes, legs straight, heels on the floor. Lock your arms and push down to lift your hips. Hold two seconds, then lower.",
+   "steps": [
+    "Sit between the parallettes, legs straight, heels on the floor.",
+    "Grip the handles beside your hips, arms locked.",
+    "Push the handles down so your hips lift off the floor. Shoulders down.",
+    "Hold 2 seconds, lower with control."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "lsit-tuck",
+   "name": "Tuck L-sit (parallettes)",
+   "type": "time",
+   "min": 5,
+   "max": 15,
+   "equip": [
+    "parallettes"
+   ],
+   "cue": "Arms locked, push the parallettes away so your shoulders drop. Lift your hips and pull your knees to your chest. Hold.",
+   "steps": [
+    "Sit between the parallettes, hands on the handles.",
+    "Lock your arms and push down hard. Shoulders down, no shrugging.",
+    "Lift your hips and pull your knees to your chest.",
+    "Hold. When every set reaches 15 s, the app moves you to one-leg L-sits."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "lsit-one",
+   "name": "One-leg L-sit (parallettes)",
+   "type": "time",
+   "min": 5,
+   "max": 15,
+   "equip": [
+    "parallettes"
+   ],
+   "cue": "From a tuck L-sit, straighten one leg in front, knee locked. Keep the other knee tucked. Switch legs each set.",
+   "steps": [
+    "Press up into a tuck L-sit.",
+    "Straighten one leg in front of you, knee locked, toes pointed.",
+    "Keep the other knee pulled in. Push the handles away.",
+    "Switch legs each set. At 15 s every set, the app moves you to the full L-sit."
+   ],
+   "skill": "lsit"
+  },
+  {
+   "id": "lsit-full",
+   "name": "Full L-sit (parallettes)",
+   "type": "time",
+   "min": 5,
+   "max": 15,
+   "equip": [
+    "parallettes"
+   ],
+   "cue": "Both legs straight and together, level with the floor, toes pointed. Push down hard, shoulders down, and hold.",
+   "steps": [
+    "Press up into a tuck L-sit.",
+    "Shoot both legs straight out together, knees locked.",
+    "Aim for legs level with the floor, toes pointed.",
+    "Push the handles away the whole time. 10 seconds is the goal."
+   ],
+   "skill": "lsit"
   }
  ],
  "warmup": [
@@ -856,7 +1048,15 @@
     "pushup-hold",
     "lsit-chair",
     "pushup",
-    "dip-hold"
+    "dip-hold",
+    "lsit-tuck",
+    "lsit-one",
+    "lsit-full",
+    "ls-floatback",
+    "ls-fold",
+    "ls-hiplift",
+    "ls-hop",
+    "ls-toetap"
    ],
    "cue": "On hands and knees: rock gently forward and back over your hands, then turn your fingers back and rock again. Make circles with your wrists."
   },

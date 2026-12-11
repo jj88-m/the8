@@ -14,7 +14,7 @@ if (ids.size !== EX.variants.length) fail('duplicate exercise ids'); else ok(ids
 for (const v of EX.variants) {
   if (!(v.min <= v.max)) fail(v.id + ': min > max');
   if (!v.steps || !v.steps.length) fail(v.id + ': no how-to steps');
-  if (!v.iso && !EX.slots.find(s => s.id === v.slot)) fail(v.id + ': unknown slot ' + v.slot); // isometric holds sit outside the 8 ladders
+  if (!v.iso && !v.skill && !EX.slots.find(s => s.id === v.slot)) fail(v.id + ': unknown slot ' + v.slot); // isometric holds sit outside the 8 ladders
 }
 // 3. every clip the code names exists as a file, and every listed clip file exists
 const app = fs.readFileSync('app.js', 'utf8');

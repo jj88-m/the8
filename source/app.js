@@ -42,6 +42,7 @@ function defaults() {
       { id: 'rpush', name: 'Chest, shoulders & triceps', items: ['pushup', 'dip', 'pike'].map(s => ({ id: uid('i'), ref: 'slot:' + s, sets: 4, rest: 90 })) },
       { id: 'rlegs', name: 'Legs', items: ['squat', 'split', 'rdl'].map(s => ({ id: uid('i'), ref: 'slot:' + s, sets: 4, rest: 75 })) },
       ...isoRoutines(),
+      lsitRoutine(),
     ],
     schedule: { 1: 'r8', 3: 'r8', 5: 'r8' },
     custom: [], sessions: [], body: [],
@@ -53,6 +54,18 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { }
   S = migrate(s || defaults());
+}
+function lsitRoutine(stage) { // "How I got my L-sit in 4 months": 8 drills, then the L-sit hold at your current stage
+  const it = (v, sets, rest) => ({ id: uid('i'), ref: 'ex:' + v, sets, rest });
+  return { id: 'rlsit', skill: 'lsit', name: 'L-sit Path — 8 drills + L-sit (Tue & Sat)', items: [it('ls-stretch', 2, 15), it('ls-toetap', 2, 30), it('ls-hop', 3, 45), it('ls-floatback', 3, 60), it('ls-fold', 3, 60), it('ls-legraise', 3, 45), it('ls-slraise', 2, 45), it('ls-hiplift', 3, 60), it(stage || 'lsit-tuck', 3, 60)] };
+}
+const LSIT_STAGES = ['lsit-tuck', 'lsit-one', 'lsit-full'];
+function lsitAfterSession(sess) { // every set of the current stage reached its top time → move to the next stage
+  const r = S.routines.find(x => x.id === 'rlsit'); if (!r) return '';
+  const it = r.items.find(i => LSIT_STAGES.includes(i.ref.slice(3))); if (!it) return '';
+  const cur = it.ref.slice(3), k = LSIT_STAGES.indexOf(cur), e = (sess.ex || []).find(x => x.v === cur), v = VAR[cur];
+  if (!e || !e.sets.length || k === LSIT_STAGES.length - 1 || !e.sets.every(st => (st.s || 0) >= v.max)) return '';
+  const nx = LSIT_STAGES[k + 1]; it.ref = 'ex:' + nx; S.lsitStage = nx; return `L-sit level up: ${v.name} → ${VAR[nx].name}`;
 }
 function isoRoutines() { // from the "Top Challenger" isometrics video: 3 sessions a week, ~15 min, 4 rounds each
   const it = (v, sets, rest) => ({ id: uid('i'), ref: 'ex:' + v, sets, rest });
@@ -72,6 +85,7 @@ function migrate(s) {
   for (const k of ['routines', 'custom', 'sessions', 'body']) s[k] = Array.isArray(s[k]) ? s[k] : [];
   if (!s.routines.length) s.routines = d.routines;
   if ((s.isoV || (s.isoV1 ? 1 : 0)) < 3) { s.isoV = 3; s.routines = s.routines.filter(r => !r.iso).concat(isoRoutines()); } // v2 follows the video's narration
+  if (!s.lsitV) { s.lsitV = 1; if (!s.routines.some(r => r.id === 'rlsit')) s.routines.push(lsitRoutine()); for (const day of [2, 6]) if (!s.schedule[day]) s.schedule[day] = 'rlsit'; }
   s.profile = Object.assign({}, d.profile, s.profile || {}); if (!s.profile.name && s.sessions.length) s.profile.name = 'JJ';
   s.cal = s.cal || {}; s.day = s.day || {}; s.photos = s.photos || []; s.plan = Object.assign({ adj: {} }, s.plan || {});
   return s;
@@ -253,7 +267,7 @@ function setText(v, st) {
 }
 
 /* ============ illustrations ============ */
-const FIGS = new Set([...EXDATA.variants.filter(v => !v.iso || v.pic).map(v => v.id), ...EXDATA.warmup.filter(w => !w.nopic).map(w => w.id), ...(EXDATA.cooldown || []).map(w => w.id), ...(EXDATA.orset || []).map(w => w.id)]);
+const FIGS = new Set([...EXDATA.variants.filter(v => (!v.iso && !v.skill) || v.pic).map(v => v.id), ...EXDATA.warmup.filter(w => !w.nopic).map(w => w.id), ...(EXDATA.cooldown || []).map(w => w.id), ...(EXDATA.orset || []).map(w => w.id)]);
 function art(vid, cls = '', anim = false) {
   // pre-rendered pictures of the 3D anatomy figure (start and end of the move); animated ones cross-fade between the two
   if (vid && FIGS.has(vid)) return `<span class="art pic ${cls}" role="img" aria-label="${esc(VAR[vid]?.name || 'Exercise')}"><img src="figs/${vid}-1.webp" alt="" decoding="async">${anim ? `<img class="pic-a" src="figs/${vid}-0.webp" alt="" decoding="async">` : ''}</span>`;
@@ -1298,7 +1312,8 @@ function pickExerciseSheet(onPick, { allowSlots = true } = {}) {
   let h = `<h2>Add exercise</h2>`;
   if (allowSlots) h += `<p class="grp-title">Follows your level</p>` + EX.slots.map(s => { const v = VAR[S.levels[s.id]]; return `<button class="opt" data-pick="slot:${s.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(s.name)}</b><p class="tiny muted">Now: ${esc(v.name)}</p></div></button>`; }).join('');
   h += `<p class="grp-title">Isometric holds</p>` + EX.variants.filter(v => v.iso).map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} s hold</p></div></button>`).join('');
-  h += `<p class="grp-title">Specific versions</p>` + EX.variants.filter(v => !v.iso).map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${esc(SLOT[v.slot].name)} · L${v.level}</p></div></button>`).join('');
+  h += `<p class="grp-title">L-sit drills</p>` + EX.variants.filter(v => v.skill === 'lsit').map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} ${v.type === 'time' ? 's' : 'reps'}${v.perSide ? ' each side' : ''}</p></div></button>`).join('');
+  h += `<p class="grp-title">Specific versions</p>` + EX.variants.filter(v => !v.iso && !v.skill).map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${esc(SLOT[v.slot].name)} · L${v.level}</p></div></button>`).join('');
   if (S.custom.length) h += `<p class="grp-title">My exercises</p>` + S.custom.map(c => `<button class="opt" data-pick="ex:${c.id}"><div class="thumb">${art(c.id)}</div><div><b>${esc(c.name)}</b></div></button>`).join('');
   const s = sheet(h);
   s.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) { closeSheet(); onPick(b.dataset.pick); } });
@@ -1518,7 +1533,7 @@ function tick() {
   }
 }
 /* ---- Reminders: flashed on screen during every exercise; spoken (Kokoro Heart) in holds and rests, never over rep counting ---- */
-const RMD = {"all":[["rm_breathe","💨 Keep breathing: breathe out as you push"],["rm_joint","🛑 Burning is fine. Joint pain is not: stop"],["rm_brace","🧱 Brace your belly, ribs down"],["rm_quality","🎯 Quality over quantity: clean form only"],["rm_slow","🐢 Slow and controlled beats fast and sloppy"],["rm_face","😌 Relax your face and jaw"]],"hold":[["rm_last5","🔥 Last 5 seconds: make it a real fight (7/10)"],["rm_notall","⚖️ Long hold: strong, not all-out"],["rm_shake","〰️ Shaking is normal: your brain is calling in more muscle"],["rm_hard","📐 Hold the hard part, not the easy top"]],"burst":[["rm_burst","⚡ Nothing to everything, fast: 10/10, breathe out"]],"rest":[["rm_sip","💧 Sip some water"],["rm_shakeout","🤲 Shake out your arms and legs"],["rm_nose","🌬️ Slow breaths in through your nose"],["rm_next","👀 Picture the next set done perfectly"],["rm_oncall","📟 On call? Tap Pause any time: your workout waits"]],"v":{"pushup-hold":[["rm_ph1","🫸 Push the floor away the whole time"],["rm_ph2","🍑 Squeeze your glutes: no sagging hips"],["rm_ph3","💪 Elbows tucked in"]],"split-hold":[["rm_sh1","⬇️ Stay low, don’t drift up"],["rm_sh2","⬆️ Chest up, weight in the front heel"]],"hollow-hold":[["rm_hh1","🔒 Lower back glued to the floor"],["rm_hh2","👃 Breathe through your nose"],["rm_hh3","🦵 Back lifting? Bend your knees"]],"wall-hs":[["rm_hs1","🙌 Arms straight, push the floor away, grow tall"],["rm_hs2","🍑 Squeeze your glutes: don’t arch"],["rm_hs3","🩹 Wrists or shoulders hurt? Come down"]],"lsit-chair":[["rm_ls1","⬇️ Push the chairs away: shoulders down"],["rm_ls2","🚫 No shrugging"]],"dead-hang":[["rm_dh1","🤲 Relax into the hang, grip hard"]]},"slot":{"pushup":[["rm_pu1","📏 Body in one straight line"],["rm_pu2","💪 Elbows about 45°, not flared"]],"pullup":[["rm_pl1","⬇️ Full hang at the bottom"],["rm_pl2","🎯 Chin clears the bar, no kipping"]],"row":[["rm_rw1","🤏 Squeeze your shoulder blades together"],["rm_rw2","📏 Hips up, body straight"]],"dip":[["rm_dp1","⬇️ Shoulders down, away from your ears"],["rm_dp2","🛑 Only as deep as your shoulders like"]],"pike":[["rm_pk1","🔺 Hips high, head goes forward of your hands"]],"squat":[["rm_sq1","🦵 Knees follow your toes"],["rm_sq2","⬆️ Chest up, heels down"]],"split":[["rm_sp1","📏 Long stance, torso tall"],["rm_sp2","🦶 Push through the front heel"]],"rdl":[["rm_rd1","🍑 Hips back, flat back"],["rm_rd2","🦵 Soft knees, feel the hamstrings"]]}};
+const RMD = {"all":[["rm_breathe","💨 Keep breathing: breathe out as you push"],["rm_joint","🛑 Burning is fine. Joint pain is not: stop"],["rm_brace","🧱 Brace your belly, ribs down"],["rm_quality","🎯 Quality over quantity: clean form only"],["rm_slow","🐢 Slow and controlled beats fast and sloppy"],["rm_face","😌 Relax your face and jaw"]],"hold":[["rm_last5","🔥 Last 5 seconds: make it a real fight (7/10)"],["rm_notall","⚖️ Long hold: strong, not all-out"],["rm_shake","〰️ Shaking is normal: your brain is calling in more muscle"],["rm_hard","📐 Hold the hard part, not the easy top"]],"burst":[["rm_burst","⚡ Nothing to everything, fast: 10/10, breathe out"]],"rest":[["rm_sip","💧 Sip some water"],["rm_shakeout","🤲 Shake out your arms and legs"],["rm_nose","🌬️ Slow breaths in through your nose"],["rm_next","👀 Picture the next set done perfectly"],["rm_oncall","📟 On call? Tap Pause any time: your workout waits"]],"v":{"pushup-hold":[["rm_ph1","🫸 Push the floor away the whole time"],["rm_ph2","🍑 Squeeze your glutes: no sagging hips"],["rm_ph3","💪 Elbows tucked in"]],"split-hold":[["rm_sh1","⬇️ Stay low, don’t drift up"],["rm_sh2","⬆️ Chest up, weight in the front heel"]],"hollow-hold":[["rm_hh1","🔒 Lower back glued to the floor"],["rm_hh2","👃 Breathe through your nose"],["rm_hh3","🦵 Back lifting? Bend your knees"]],"wall-hs":[["rm_hs1","🙌 Arms straight, push the floor away, grow tall"],["rm_hs2","🍑 Squeeze your glutes: don’t arch"],["rm_hs3","🩹 Wrists or shoulders hurt? Come down"]],"lsit-chair":[["rm_ls1","⬇️ Push the chairs away: shoulders down"],["rm_ls2","🚫 No shrugging"]],"dead-hang":[["rm_dh1","🤲 Relax into the hang, grip hard"]],"ls-stretch":[["rm_lst1","🙇 Fold from the hips, not your back"],["rm_lst2","🦵 Knees locked"]],"ls-toetap":[["rm_ltt1","🔺 Hips high, legs straight"]],"ls-hop":[["rm_lhp1","🪶 Land softly, hips stay high"],["rm_lhp2","🫸 Weight in your hands"]],"ls-floatback":[["rm_lfb1","➡️ Shoulders forward, past your hands"]],"ls-fold":[["rm_lfd1","⬇️ Push the handles away: shoulders down"],["rm_lfd2","🦵 Front knee locked"]],"ls-legraise":[["rm_llr1","🦵 Straight knees, point your toes"]],"ls-slraise":[["rm_lsr1","🐢 Lift high, lower slowly"]],"ls-hiplift":[["rm_lhl1","💪 Lock your arms and push down"]],"lsit-tuck":[["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"],["rm_lsk2","🧲 Knees to chest"]],"lsit-one":[["rm_ls11","🦵 Straight leg: knee locked, toes pointed"],["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"]],"lsit-full":[["rm_lsf1","📐 Legs level, toes pointed"],["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"]]},"slot":{"pushup":[["rm_pu1","📏 Body in one straight line"],["rm_pu2","💪 Elbows about 45°, not flared"]],"pullup":[["rm_pl1","⬇️ Full hang at the bottom"],["rm_pl2","🎯 Chin clears the bar, no kipping"]],"row":[["rm_rw1","🤏 Squeeze your shoulder blades together"],["rm_rw2","📏 Hips up, body straight"]],"dip":[["rm_dp1","⬇️ Shoulders down, away from your ears"],["rm_dp2","🛑 Only as deep as your shoulders like"]],"pike":[["rm_pk1","🔺 Hips high, head goes forward of your hands"]],"squat":[["rm_sq1","🦵 Knees follow your toes"],["rm_sq2","⬆️ Chest up, heels down"]],"split":[["rm_sp1","📏 Long stance, torso tall"],["rm_sp2","🦶 Push through the front heel"]],"rdl":[["rm_rd1","🍑 Hips back, flat back"],["rm_rd2","🦵 Soft knees, feel the hamstrings"]]}};
 const RM = { key: '', at: 0, n: 0, used: {} };
 function rmPool(v, kind) {
   if (kind === 'rest') return RMD.rest.concat(RMD.all.slice(0, 2));
@@ -1597,6 +1612,7 @@ function isoAfterSession(sess) {
     const prev = S.sessions.filter(x => x.id !== sess.id && (x.ex || []).some(y => y.v === v.id)).slice(-1)[0], pe = prev && prev.ex.find(y => y.v === v.id);
     if (pe && pe.sets.length && pe.sets.every(st => (st.s || 0) >= v.max)) { S.isoAdj = S.isoAdj || {}; S.isoAdj[v.id] = Math.min(60, (S.isoAdj[v.id] || 0) + 5); applyIsoTargets(); msgs.push(`${v.name}: target raised to ${v.min}–${v.max} s`); }
   });
+  const lu = lsitAfterSession(sess); if (lu) { msgs.push(lu); save(); Voice.say(['lsit_up']); setTimeout(() => toast(msgs.join(' · ')), 1200); return; }
   if (msgs.length) { save(); Voice.say(['iso_up']); setTimeout(() => toast(msgs.join(' · ')), 1200); }
 }
 /* ======== PB alert (#3) and encouragement (#14) ======== */
@@ -1797,7 +1813,7 @@ function renderPlayer() {
     const sets = Array.from({ length: p.sets }, (_, k) => { const d = p.log[k]; return `<span class="${d ? 'dn' : k === P.set ? 'cur' : ''}">${d ? setText(v, d).replace('/side', '') : 'Set ' + (k + 1)}</span>`; }).join('');
     const last = lastSets(v.id);
     const top = `${stage3d(v.id, true)}${muscleLine(v.id)}${stepsBox(v)}
-      <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || (v.iso ? 'Isometric hold' : 'My exercise'))}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><span class="row" style="gap:6px">${isTest() ? '' : '<button class="btn sm ghost" data-act="pswap" style="white-space:nowrap">Swap</button>'}<button class="btn sm ghost" data-act="phow" style="white-space:nowrap">How to</button></span></div>
+      <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || (v.iso ? 'Isometric hold' : v.skill === 'lsit' ? 'L-sit Path' : 'My exercise'))}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><span class="row" style="gap:6px">${isTest() ? '' : '<button class="btn sm ghost" data-act="pswap" style="white-space:nowrap">Swap</button>'}<button class="btn sm ghost" data-act="phow" style="white-space:nowrap">How to</button></span></div>
       ${isTest() ? `<div class="card" style="margin:0;padding:12px;border-color:var(--accent)"><b>${v.type === 'time' ? 'Hang until your grip fails' : 'Max reps — to failure'}${v.perSide ? ' — each side' : ''}</b><p class="small muted">${v.id === 'dead-hang' ? 'No pull-ups yet is fine — this tells us where to start.' : v.id === 'sl-rdl' ? 'Bodyweight only — no weight. Count reps on your weaker leg.' : 'Go to true failure — keep going until you can’t complete one more rep with good form. Log 0 if you can’t do one.'}</p></div>` : `<div class="sets">${sets}</div>
       <p class="muted small">Target: <b style="color:var(--ink)">${v.type === 'time' ? v.min + '–' + v.max + ' s' : v.min + '–' + v.max + ' reps'}${v.perSide ? ' each side' : ''}</b>${last ? ' · last time ' + last.map(st => setText(v, st).replace('/side', '')).join(', ') : ''}</p>`}`;
     const wrow = v.load && !isTest() ? `<div class="row between card" style="margin:0;padding:10px 12px"><span class="small"><b>Weight</b> (${unit()})</span><div class="row"><button class="btn icon sm" data-act="pw" data-d="-1" aria-label="Less weight">−</button><b class="num" style="font-size:26px;min-width:56px;text-align:center" id="pwv">${fmtNum(P.w)}</b><button class="btn icon sm" data-act="pw" data-d="1" aria-label="More weight">+</button></div></div>` : '';

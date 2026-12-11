@@ -149,6 +149,10 @@ window.GAME = (() => {
     Q('body', 'b6', 'Bulgarian split squat unlocked', { auto: 'the8:level:split:bulgarian', reward: { STR: 80, AGI: 20 } }),
     Q('body', 'b7', '10 strict pull-ups in one set', { auto: 'the8:reps:pullup:10', reward: { STR: 250 }, title: 'Calisthenics Knight' }),
     Q('body', 'b8', '50 workouts', { auto: 'the8:sessions:50', reward: { STR: 200, VIT: 60 } }),
+    Q('body', 'b10', 'L-sit Path — 12 sessions', { d: 'Run the L-sit Path routine in The 8 twelve times (8 drills + your L-sit hold).', auto: 'the8:routine:rlsit:12', reward: { STR: 80, AGI: 40 } }),
+    Q('body', 'b11', 'Tuck L-sit — 15 seconds', { auto: 'the8:hold:lsit-tuck,lsit-one,lsit-full:15', reward: { STR: 60 } }),
+    Q('body', 'b12', 'One-leg L-sit — 10 seconds', { auto: 'the8:hold:lsit-one,lsit-full:10', reward: { STR: 100 } }),
+    Q('body', 'b13', 'DOING L-SIT — full L-sit for 10 seconds', { due: '2027-04', d: 'Both legs straight and level, on the parallettes, held 10 s — logged in The 8.', auto: 'the8:hold:lsit-full:10', reward: { STR: 250, AGI: 60, CHA: 40 }, title: 'L-Sit Master' }),
     Q('body', 'b9', 'Waist under half your height', { auto: 'body:wh:0.5', reward: { CHA: 120, VIT: 60 } }),
     // ===== Surgeon’s Hands =====
     Q('hands', 'h1', 'Set up the training ground', { steps: ['Suture pad + needle holders + forceps ready', 'Lap box set up with camera/phone', 'Pegs, rubber bands and a glove for cutting drills'], reward: { DEX: 30 } }),
