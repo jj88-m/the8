@@ -43,6 +43,7 @@ function defaults() {
       { id: 'rlegs', name: 'Legs', items: ['squat', 'split', 'rdl'].map(s => ({ id: uid('i'), ref: 'slot:' + s, sets: 4, rest: 75 })) },
       ...isoRoutines(),
       lsitRoutine(),
+      cxRoutine(),
     ],
     schedule: { 1: 'r8', 3: 'r8', 5: 'r8' },
     custom: [], sessions: [], body: [],
@@ -54,6 +55,10 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { }
   S = migrate(s || defaults());
+}
+function cxRoutine() { // Centr reel: one piece of equipment, 7 moves × 10, all continuous; the reel does 10 rounds
+  const it = v => ({ id: uid('i'), ref: 'ex:' + v, sets: 5, rest: 0 });
+  return { id: 'rcx', skill: 'complex', circuit: { roundRest: 90 }, name: 'Dumbbell complex — 7 moves × 10, back to back', items: ['cx-curl', 'cx-press', 'cx-tri', 'cx-squat', 'cx-lunge', 'cx-row', 'cx-twist'].map(it) };
 }
 function lsitRoutine(stage) { // "How I got my L-sit in 4 months": 8 drills, then the L-sit hold at your current stage
   const it = (v, sets, rest) => ({ id: uid('i'), ref: 'ex:' + v, sets, rest });
@@ -85,6 +90,7 @@ function migrate(s) {
   for (const k of ['routines', 'custom', 'sessions', 'body']) s[k] = Array.isArray(s[k]) ? s[k] : [];
   if (!s.routines.length) s.routines = d.routines;
   if ((s.isoV || (s.isoV1 ? 1 : 0)) < 3) { s.isoV = 3; s.routines = s.routines.filter(r => !r.iso).concat(isoRoutines()); } // v2 follows the video's narration
+  if (!s.cxV) { s.cxV = 1; if (!s.routines.some(r => r.id === 'rcx')) s.routines.push(cxRoutine()); }
   if (!s.lsitV) { s.lsitV = 1; if (!s.routines.some(r => r.id === 'rlsit')) s.routines.push(lsitRoutine()); for (const day of [2, 6]) if (!s.schedule[day]) s.schedule[day] = 'rlsit'; }
   s.profile = Object.assign({}, d.profile, s.profile || {}); if (!s.profile.name && s.sessions.length) s.profile.name = 'JJ';
   s.cal = s.cal || {}; s.day = s.day || {}; s.photos = s.photos || []; s.plan = Object.assign({ adj: {} }, s.plan || {});
@@ -240,7 +246,8 @@ function slotReadiness() {
 }
 function estMinutes(r) {
   let t = S.settings.warmup ? EX.warmup.reduce((a, w) => a + w.secs, 0) : 0;
-  r.items.forEach(it => { const v = resolve(it); if (!v) return; const work = v.type === 'time' ? v.max : v.max * 3.5 * (v.perSide ? 2 : 1); t += it.sets * (work + 15) + (it.sets - 1) * it.rest + 30; });
+  r.items.forEach(it => { const v = resolve(it); if (!v) return; const work = v.type === 'time' ? v.max : v.max * (r.circuit ? 2.5 : 3.5) * (v.perSide ? 2 : 1); t += it.sets * (work + (r.circuit ? 5 : 15)) + (r.circuit ? 0 : (it.sets - 1) * it.rest + 30); });
+  if (r.circuit) t += (Math.max(...r.items.map(i => i.sets)) - 1) * r.circuit.roundRest;
   return Math.round(t / 60);
 }
 function todayRoutine(d = new Date()) { if (usePlan()) { const p = planFor(d); return p && p.t === 'work' ? S.routines.find(r => r.id === p.rid) || null : null; } const id = S.schedule[d.getDay()]; return S.routines.find(r => r.id === id) || null; }
@@ -345,14 +352,14 @@ function vToday() {
 function exRow(it) {
   const v = resolve(it); if (!v) return '';
   const last = lastSets(v.id);
-  const tgt = v.type === 'time' ? `${v.min}–${v.max}s hold` : `${v.min}–${v.max} reps${v.perSide ? ' each side' : ''}`;
+  const tgt = v.type === 'time' ? `${v.min}–${v.max}s hold` : `${v.min === v.max ? v.max : v.min + '–' + v.max} reps${v.perSide ? ' each side' : ''}`;
   return `<div class="exrow"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="small muted">${it.sets} × ${tgt}${v.load && S.weights[v.id] ? ' · ' + fmtNum(S.weights[v.id]) + unit() : ''}</p></div><span class="tiny muted">${last ? 'last ' + last.map(st => v.type === 'time' ? st.s : st.r).join('·') : 'new'}</span></div>`;
 }
 
 function vRoutines() {
   let html = `<div class="top"><h1>Routines</h1><button class="btn pri sm" data-act="newroutine">+ New</button></div>`;
   html += `<section class="card"><h3>Weekly schedule</h3><p class="small muted" style="margin:2px 0 6px">Pick a routine for each day, or leave it as a rest day.</p>${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="setrow"><b>${DAYS[d]}</b><select style="max-width:62%" data-chg="sched" data-d="${d}" aria-label="${DAYS[d]} routine"><option value="">Rest</option>${S.routines.filter(r => !r.hidden).map(r => `<option value="${r.id}" ${S.schedule[d] === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>`).join('')}</section>`;
-  html += S.routines.filter(r => !r.hidden).map(r => `<section class="card"><div class="row between"><div><h3>${esc(r.name)}</h3><p class="small muted">${r.items.length} exercises · ~${estMinutes(r)} min · ${Object.keys(S.schedule).filter(k => S.schedule[k] === r.id).map(k => DAYS[k]).join(', ') || 'not scheduled'}</p></div></div>
+  html += S.routines.filter(r => !r.hidden).map(r => `<section class="card"><div class="row between"><div><h3>${esc(r.name)}</h3><p class="small muted">${r.circuit ? Math.max(...r.items.map(i => i.sets)) + ' rounds of ' : ''}${r.items.length} exercises · ~${estMinutes(r)} min · ${Object.keys(S.schedule).filter(k => S.schedule[k] === r.id).map(k => DAYS[k]).join(', ') || 'not scheduled'}</p></div></div>
     <div class="row wrap" style="margin:10px 0 4px;gap:4px">${r.items.map(it => `<div class="thumb" title="${esc(resolve(it)?.name)}">${art(resolve(it)?.id)}</div>`).join('')}</div>
     <div class="row wrap" style="margin-top:10px"><button class="btn pri sm" data-act="start" data-r="${r.id}">Start</button><button class="btn sm" data-act="go" data-h="routine-${r.id}">Edit</button><button class="btn sm ghost" data-act="duproutine" data-r="${r.id}">Duplicate</button>${S.routines.length > 1 ? `<button class="btn sm ghost" data-act="delroutine" data-r="${r.id}">Delete</button>` : ''}</div></section>`).join('');
   html += `<div class="top" style="margin-top:26px"><h2 style="margin:0">My exercises</h2><button class="btn sm" data-act="customform">+ Add</button></div>`;
@@ -1313,6 +1320,7 @@ function pickExerciseSheet(onPick, { allowSlots = true } = {}) {
   if (allowSlots) h += `<p class="grp-title">Follows your level</p>` + EX.slots.map(s => { const v = VAR[S.levels[s.id]]; return `<button class="opt" data-pick="slot:${s.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(s.name)}</b><p class="tiny muted">Now: ${esc(v.name)}</p></div></button>`; }).join('');
   h += `<p class="grp-title">Isometric holds</p>` + EX.variants.filter(v => v.iso).map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} s hold</p></div></button>`).join('');
   h += `<p class="grp-title">L-sit drills</p>` + EX.variants.filter(v => v.skill === 'lsit').map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} ${v.type === 'time' ? 's' : 'reps'}${v.perSide ? ' each side' : ''}</p></div></button>`).join('');
+  h += `<p class="grp-title">Dumbbell complex</p>` + EX.variants.filter(v => v.skill === 'complex').map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min} reps</p></div></button>`).join('');
   h += `<p class="grp-title">Specific versions</p>` + EX.variants.filter(v => !v.iso && !v.skill).map(v => `<button class="opt" data-pick="ex:${v.id}"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${esc(SLOT[v.slot].name)} · L${v.level}</p></div></button>`).join('');
   if (S.custom.length) h += `<p class="grp-title">My exercises</p>` + S.custom.map(c => `<button class="opt" data-pick="ex:${c.id}"><div class="thumb">${art(c.id)}</div><div><b>${esc(c.name)}</b></div></button>`).join('');
   const s = sheet(h);
@@ -1360,6 +1368,11 @@ function savePlayer() { try { P ? localStorage.setItem(LSP, JSON.stringify(Objec
 function buildPlan(r, light, mins) {
   const plan = [];
   if (S.settings.warmup) { const vids = r.items.map(it => (resolve(it) || {}).id); EX.warmup.filter(w => !w.for).slice(0, mins && mins <= 15 ? 3 : 99).concat(EX.warmup.filter(w => w.for && w.for.some(x => vids.includes(x)))).forEach(w => plan.push({ kind: 'warm', id: w.id, name: w.name, secs: w.secs, cue: w.cue })); }
+  if (r.circuit) {
+    const its = r.items.filter(it => resolve(it)); let rounds = Math.max(...its.map(it => it.sets));
+    if (light) rounds = Math.max(2, rounds - 1); if (mins) rounds = Math.min(rounds, mins <= 15 ? 2 : mins <= 30 ? 3 : 4);
+    for (let k = 1; k <= rounds; k++) { const row = its.filter(it => it.sets >= k || light || mins); row.forEach((it, j) => plan.push({ kind: 'ex', vid: resolve(it).id, ref: it.ref, sets: 1, rest: j === row.length - 1 ? (k < rounds ? r.circuit.roundRest : 0) : it.rest, round: k, rounds, mi: j + 1, mn: row.length })); }
+  } else
   trimItems(r.items, mins).forEach(it => { const v = resolve(it); if (v) plan.push({ kind: 'ex', vid: v.id, ref: it.ref, sets: light ? Math.max(2, it.sets - 1) : it.sets, rest: it.rest }); });
   if (S.settings.cooldown !== false && r.id !== 'p-mini') EX.cooldown.slice(0, mins && mins <= 15 ? 2 : mins && mins <= 30 ? 4 : 99).forEach(w => plan.push({ kind: 'warm', cool: true, id: w.id, name: w.name, secs: w.secs, cue: w.cue, sides: !!w.sides }));
   return plan;
@@ -1464,6 +1477,7 @@ function announceSet() {
   P.phase = 'ready'; P.val = defaultReps(v, P.i); P.w = S.weights[v.id] || 0; P.side = 0;
   const ids = [];
   if (isTest()) { Voice.say([CLIPS.has('next_' + v.id) ? 'next_' + v.id : 'next_generic', v.type === 'time' ? 'test_hold' : 'test_reps', ...(v.perSide ? ['each_side'] : [])]); savePlayer(); renderPlayer(); return; }
+  if (p.round) { if (p.mi === 1) ids.push(p.round === p.rounds && p.rounds > 1 ? 'cx_last' : 'cx_round_' + Math.min(10, p.round)); ids.push(CLIPS.has('next_' + v.id) ? 'next_' + v.id : 'next_generic'); if (p.round === 1 && CLIPS.has('cue_' + v.id)) ids.push('cue_' + v.id); ids.push('tgt_' + clamp(v.max, 1, 30)); Voice.say(ids); savePlayer(); renderPlayer(); return; }
   if (P.set === 0) { ids.push(CLIPS.has('next_' + v.id) ? 'next_' + v.id : 'next_generic'); if (CLIPS.has('cue_' + v.id)) ids.push('cue_' + v.id); }
   ids.push(P.set === p.sets - 1 && p.sets > 1 ? 'set_last' : 'set_' + Math.min(6, P.set + 1));
   if (P.set === p.sets - 1 && p.sets > 2) { ids.push('enc_last'); setTimeout(() => rmFlash('🔥 Last set — make it count'), 600); }
@@ -1483,7 +1497,7 @@ function logSet(value) {
   cur().log.push(st); P.set++; P.rate = [P.i, cur().log.length - 1];
   if (!isTest()) try { pbCheck(v, st); } catch (e) { }
   if (isTest() && v.id === 'pullup' && st.r === 0 && hasEquip(VAR['dead-hang'])) P.plan.splice(P.i + 1, 0, { kind: 'test', slot: 'pullup', vid: 'dead-hang', sets: 1, rest: 60, log: [] });
-  if (P.set >= p.sets) { Voice.say(['ex_done']); nextItem(true); }
+  if (P.set >= p.sets) { if (!p.round) Voice.say(['ex_done']); nextItem(true); }
   else { startRest(p.rest); }
 }
 function startRest(secs) { P.phase = 'rest'; P.end = Date.now() + secs * 1000; P.restTotal = secs; P.flags = {}; Voice.say(['rest']); savePlayer(); renderPlayer(); }
@@ -1492,7 +1506,7 @@ function nextItem(withRest) {
   if (P.i >= P.plan.length - 1) { finishWorkout(); return; }
   P.i++; P.set = 0;
   if (cur().kind === 'warm') { enterWarm(); return; }
-  if (withRest && isWork(p)) { startRest(p.rest); P.restIntoNext = true; }
+  if (withRest && isWork(p) && !(p.round && !p.rest)) { startRest(p.rest); P.restIntoNext = true; }
   else announceSet();
 }
 function tick() {
@@ -1533,7 +1547,7 @@ function tick() {
   }
 }
 /* ---- Reminders: flashed on screen during every exercise; spoken (Kokoro Heart) in holds and rests, never over rep counting ---- */
-const RMD = {"all":[["rm_breathe","💨 Keep breathing: breathe out as you push"],["rm_joint","🛑 Burning is fine. Joint pain is not: stop"],["rm_brace","🧱 Brace your belly, ribs down"],["rm_quality","🎯 Quality over quantity: clean form only"],["rm_slow","🐢 Slow and controlled beats fast and sloppy"],["rm_face","😌 Relax your face and jaw"]],"hold":[["rm_last5","🔥 Last 5 seconds: make it a real fight (7/10)"],["rm_notall","⚖️ Long hold: strong, not all-out"],["rm_shake","〰️ Shaking is normal: your brain is calling in more muscle"],["rm_hard","📐 Hold the hard part, not the easy top"]],"burst":[["rm_burst","⚡ Nothing to everything, fast: 10/10, breathe out"]],"rest":[["rm_sip","💧 Sip some water"],["rm_shakeout","🤲 Shake out your arms and legs"],["rm_nose","🌬️ Slow breaths in through your nose"],["rm_next","👀 Picture the next set done perfectly"],["rm_oncall","📟 On call? Tap Pause any time: your workout waits"]],"v":{"pushup-hold":[["rm_ph1","🫸 Push the floor away the whole time"],["rm_ph2","🍑 Squeeze your glutes: no sagging hips"],["rm_ph3","💪 Elbows tucked in"]],"split-hold":[["rm_sh1","⬇️ Stay low, don’t drift up"],["rm_sh2","⬆️ Chest up, weight in the front heel"]],"hollow-hold":[["rm_hh1","🔒 Lower back glued to the floor"],["rm_hh2","👃 Breathe through your nose"],["rm_hh3","🦵 Back lifting? Bend your knees"]],"wall-hs":[["rm_hs1","🙌 Arms straight, push the floor away, grow tall"],["rm_hs2","🍑 Squeeze your glutes: don’t arch"],["rm_hs3","🩹 Wrists or shoulders hurt? Come down"]],"lsit-chair":[["rm_ls1","⬇️ Push the chairs away: shoulders down"],["rm_ls2","🚫 No shrugging"]],"dead-hang":[["rm_dh1","🤲 Relax into the hang, grip hard"]],"ls-stretch":[["rm_lst1","🙇 Fold from the hips, not your back"],["rm_lst2","🦵 Knees locked"]],"ls-toetap":[["rm_ltt1","🔺 Hips high, legs straight"]],"ls-hop":[["rm_lhp1","🪶 Land softly, hips stay high"],["rm_lhp2","🫸 Weight in your hands"]],"ls-floatback":[["rm_lfb1","➡️ Shoulders forward, past your hands"]],"ls-fold":[["rm_lfd1","⬇️ Push the handles away: shoulders down"],["rm_lfd2","🦵 Front knee locked"]],"ls-legraise":[["rm_llr1","🦵 Straight knees, point your toes"]],"ls-slraise":[["rm_lsr1","🐢 Lift high, lower slowly"]],"ls-hiplift":[["rm_lhl1","💪 Lock your arms and push down"]],"lsit-tuck":[["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"],["rm_lsk2","🧲 Knees to chest"]],"lsit-one":[["rm_ls11","🦵 Straight leg: knee locked, toes pointed"],["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"]],"lsit-full":[["rm_lsf1","📐 Legs level, toes pointed"],["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"]]},"slot":{"pushup":[["rm_pu1","📏 Body in one straight line"],["rm_pu2","💪 Elbows about 45°, not flared"]],"pullup":[["rm_pl1","⬇️ Full hang at the bottom"],["rm_pl2","🎯 Chin clears the bar, no kipping"]],"row":[["rm_rw1","🤏 Squeeze your shoulder blades together"],["rm_rw2","📏 Hips up, body straight"]],"dip":[["rm_dp1","⬇️ Shoulders down, away from your ears"],["rm_dp2","🛑 Only as deep as your shoulders like"]],"pike":[["rm_pk1","🔺 Hips high, head goes forward of your hands"]],"squat":[["rm_sq1","🦵 Knees follow your toes"],["rm_sq2","⬆️ Chest up, heels down"]],"split":[["rm_sp1","📏 Long stance, torso tall"],["rm_sp2","🦶 Push through the front heel"]],"rdl":[["rm_rd1","🍑 Hips back, flat back"],["rm_rd2","🦵 Soft knees, feel the hamstrings"]]}};
+const RMD = {"all":[["rm_breathe","💨 Keep breathing: breathe out as you push"],["rm_joint","🛑 Burning is fine. Joint pain is not: stop"],["rm_brace","🧱 Brace your belly, ribs down"],["rm_quality","🎯 Quality over quantity: clean form only"],["rm_slow","🐢 Slow and controlled beats fast and sloppy"],["rm_face","😌 Relax your face and jaw"]],"hold":[["rm_last5","🔥 Last 5 seconds: make it a real fight (7/10)"],["rm_notall","⚖️ Long hold: strong, not all-out"],["rm_shake","〰️ Shaking is normal: your brain is calling in more muscle"],["rm_hard","📐 Hold the hard part, not the easy top"]],"burst":[["rm_burst","⚡ Nothing to everything, fast: 10/10, breathe out"]],"rest":[["rm_sip","💧 Sip some water"],["rm_shakeout","🤲 Shake out your arms and legs"],["rm_nose","🌬️ Slow breaths in through your nose"],["rm_next","👀 Picture the next set done perfectly"],["rm_oncall","📟 On call? Tap Pause any time: your workout waits"]],"v":{"pushup-hold":[["rm_ph1","🫸 Push the floor away the whole time"],["rm_ph2","🍑 Squeeze your glutes: no sagging hips"],["rm_ph3","💪 Elbows tucked in"]],"split-hold":[["rm_sh1","⬇️ Stay low, don’t drift up"],["rm_sh2","⬆️ Chest up, weight in the front heel"]],"hollow-hold":[["rm_hh1","🔒 Lower back glued to the floor"],["rm_hh2","👃 Breathe through your nose"],["rm_hh3","🦵 Back lifting? Bend your knees"]],"wall-hs":[["rm_hs1","🙌 Arms straight, push the floor away, grow tall"],["rm_hs2","🍑 Squeeze your glutes: don’t arch"],["rm_hs3","🩹 Wrists or shoulders hurt? Come down"]],"lsit-chair":[["rm_ls1","⬇️ Push the chairs away: shoulders down"],["rm_ls2","🚫 No shrugging"]],"dead-hang":[["rm_dh1","🤲 Relax into the hang, grip hard"]],"ls-stretch":[["rm_lst1","🙇 Fold from the hips, not your back"],["rm_lst2","🦵 Knees locked"]],"ls-toetap":[["rm_ltt1","🔺 Hips high, legs straight"]],"ls-hop":[["rm_lhp1","🪶 Land softly, hips stay high"],["rm_lhp2","🫸 Weight in your hands"]],"ls-floatback":[["rm_lfb1","➡️ Shoulders forward, past your hands"]],"ls-fold":[["rm_lfd1","⬇️ Push the handles away: shoulders down"],["rm_lfd2","🦵 Front knee locked"]],"ls-legraise":[["rm_llr1","🦵 Straight knees, point your toes"]],"ls-slraise":[["rm_lsr1","🐢 Lift high, lower slowly"]],"ls-hiplift":[["rm_lhl1","💪 Lock your arms and push down"]],"lsit-tuck":[["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"],["rm_lsk2","🧲 Knees to chest"]],"lsit-one":[["rm_ls11","🦵 Straight leg: knee locked, toes pointed"],["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"]],"lsit-full":[["rm_lsf1","📐 Legs level, toes pointed"],["rm_lsk1","⬇️ Push down hard: shoulders away from your ears"]],"cx-curl":[["rm_cxc1","📌 Elbows pinned to your sides"],["rm_cxc2","🐢 Lower slowly"]],"cx-press":[["rm_cxp1","🧱 Ribs down: don’t lean back"]],"cx-tri":[["rm_cxt1","☝️ Elbows point up"]],"cx-squat":[["rm_cxs1","⬆️ Chest up, elbows forward"]],"cx-lunge":[["rm_cxl1","⬇️ Straight down, back knee to the floor"]],"cx-row":[["rm_cxr1","📏 Flat back: hinge, don’t round"],["rm_cxr2","🪽 Squeeze your shoulder blades"]],"cx-twist":[["rm_cxw1","🧭 Hips face forward: turn your chest"]]},"slot":{"pushup":[["rm_pu1","📏 Body in one straight line"],["rm_pu2","💪 Elbows about 45°, not flared"]],"pullup":[["rm_pl1","⬇️ Full hang at the bottom"],["rm_pl2","🎯 Chin clears the bar, no kipping"]],"row":[["rm_rw1","🤏 Squeeze your shoulder blades together"],["rm_rw2","📏 Hips up, body straight"]],"dip":[["rm_dp1","⬇️ Shoulders down, away from your ears"],["rm_dp2","🛑 Only as deep as your shoulders like"]],"pike":[["rm_pk1","🔺 Hips high, head goes forward of your hands"]],"squat":[["rm_sq1","🦵 Knees follow your toes"],["rm_sq2","⬆️ Chest up, heels down"]],"split":[["rm_sp1","📏 Long stance, torso tall"],["rm_sp2","🦶 Push through the front heel"]],"rdl":[["rm_rd1","🍑 Hips back, flat back"],["rm_rd2","🦵 Soft knees, feel the hamstrings"]]}};
 const RM = { key: '', at: 0, n: 0, used: {} };
 function rmPool(v, kind) {
   if (kind === 'rest') return RMD.rest.concat(RMD.all.slice(0, 2));
@@ -1790,7 +1804,7 @@ function renderPlayer() {
   const el = $('.player'); if (!el || !P) return;
   const p = cur(), v = curV(), info = exIndexInfo();
   const prog = (P.i + (isWork(p) ? P.set / p.sets : 0)) / P.plan.length * 100;
-  const head = `<div class="row between"><button class="btn sm ${P.pauseAt ? 'pri' : ''}" data-act="${P.pauseAt ? 'presume' : 'ppause'}">${P.pauseAt ? '▶ Resume' : '❚❚ Pause'}</button><span class="small muted">${p.kind === 'warm' ? (p.cool ? 'Cool-down' : 'Warm-up') : (isTest() ? 'Test ' : 'Exercise ') + info.n + ' of ' + info.total} · ${mmss(((P.pauseAt || Date.now()) - P.started) / 1000)}</span><span class="row" style="gap:6px">${S.settings.music ? '<button class="btn sm ghost" data-act="music" aria-label="Open Spotify">♫</button>' : ''}<button class="btn sm ghost" data-act="pmenu" aria-label="Workout options">•••</button></span></div><div class="pbar"><i style="width:${prog.toFixed(1)}%"></i></div>`;
+  const head = `<div class="row between"><button class="btn sm ${P.pauseAt ? 'pri' : ''}" data-act="${P.pauseAt ? 'presume' : 'ppause'}">${P.pauseAt ? '▶ Resume' : '❚❚ Pause'}</button><span class="small muted">${p.kind === 'warm' ? (p.cool ? 'Cool-down' : 'Warm-up') : (p.round ? `Round ${p.round}/${p.rounds} · move ${p.mi}/${p.mn}` : (isTest() ? 'Test ' : 'Exercise ') + info.n + ' of ' + info.total)} · ${mmss(((P.pauseAt || Date.now()) - P.started) / 1000)}</span><span class="row" style="gap:6px">${S.settings.music ? '<button class="btn sm ghost" data-act="music" aria-label="Open Spotify">♫</button>' : ''}<button class="btn sm ghost" data-act="pmenu" aria-label="Workout options">•••</button></span></div><div class="pbar"><i style="width:${prog.toFixed(1)}%"></i></div>`;
   const ring = (label, sub) => `<div class="ring"><svg viewBox="0 0 260 260"><circle cx="130" cy="130" r="120" fill="none" stroke="var(--card2)" stroke-width="14"/><circle id="pring" cx="130" cy="130" r="120" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="754" stroke-dashoffset="0"/></svg><div class="t"><div><b id="ptime">${label}</b><span class="muted small">${sub}</span></div></div></div>`;
   let body = '';
   if (P.pauseAt) {
@@ -1813,9 +1827,9 @@ function renderPlayer() {
     const sets = Array.from({ length: p.sets }, (_, k) => { const d = p.log[k]; return `<span class="${d ? 'dn' : k === P.set ? 'cur' : ''}">${d ? setText(v, d).replace('/side', '') : 'Set ' + (k + 1)}</span>`; }).join('');
     const last = lastSets(v.id);
     const top = `${stage3d(v.id, true)}${muscleLine(v.id)}${stepsBox(v)}
-      <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || (v.iso ? 'Isometric hold' : v.skill === 'lsit' ? 'L-sit Path' : 'My exercise'))}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><span class="row" style="gap:6px">${isTest() ? '' : '<button class="btn sm ghost" data-act="pswap" style="white-space:nowrap">Swap</button>'}<button class="btn sm ghost" data-act="phow" style="white-space:nowrap">How to</button></span></div>
+      <div class="row between" style="align-items:flex-end"><div><p class="small muted">${esc(SLOT[v.slot]?.name || (v.iso ? 'Isometric hold' : v.skill === 'lsit' ? 'L-sit Path' : v.skill === 'complex' ? 'Dumbbell complex' : 'My exercise'))}${v.level ? ' · L' + v.level : ''}</p><h1 class="pname">${esc(v.name)}</h1></div><span class="row" style="gap:6px">${isTest() ? '' : '<button class="btn sm ghost" data-act="pswap" style="white-space:nowrap">Swap</button>'}<button class="btn sm ghost" data-act="phow" style="white-space:nowrap">How to</button></span></div>
       ${isTest() ? `<div class="card" style="margin:0;padding:12px;border-color:var(--accent)"><b>${v.type === 'time' ? 'Hang until your grip fails' : 'Max reps — to failure'}${v.perSide ? ' — each side' : ''}</b><p class="small muted">${v.id === 'dead-hang' ? 'No pull-ups yet is fine — this tells us where to start.' : v.id === 'sl-rdl' ? 'Bodyweight only — no weight. Count reps on your weaker leg.' : 'Go to true failure — keep going until you can’t complete one more rep with good form. Log 0 if you can’t do one.'}</p></div>` : `<div class="sets">${sets}</div>
-      <p class="muted small">Target: <b style="color:var(--ink)">${v.type === 'time' ? v.min + '–' + v.max + ' s' : v.min + '–' + v.max + ' reps'}${v.perSide ? ' each side' : ''}</b>${last ? ' · last time ' + last.map(st => setText(v, st).replace('/side', '')).join(', ') : ''}</p>`}`;
+      <p class="muted small">Target: <b style="color:var(--ink)">${v.type === 'time' ? v.min + '–' + v.max + ' s' : (v.min === v.max ? v.max : v.min + '–' + v.max) + ' reps'}${v.perSide ? ' each side' : ''}</b>${last ? ' · last time ' + last.map(st => setText(v, st).replace('/side', '')).join(', ') : ''}</p>`}`;
     const wrow = v.load && !isTest() ? `<div class="row between card" style="margin:0;padding:10px 12px"><span class="small"><b>Weight</b> (${unit()})</span><div class="row"><button class="btn icon sm" data-act="pw" data-d="-1" aria-label="Less weight">−</button><b class="num" style="font-size:26px;min-width:56px;text-align:center" id="pwv">${fmtNum(P.w)}</b><button class="btn icon sm" data-act="pw" data-d="1" aria-label="More weight">+</button></div></div>` : '';
     if (v.type === 'time') {
       if (P.phase === 'count' || P.phase === 'hold') {
@@ -1845,7 +1859,8 @@ function renderPlayer() {
 function finishWorkout() {
   if (isTest()) return finishTest();
   if (P.stretchOnly) { Voice.say(['stretch_done']); const el = $('.player'); P = null; savePlayer(); clearInterval(tickT); wakeOff(); if (el) el.innerHTML = `<div class="wrapc"><div style="text-align:center;margin-top:16vh"><span class="chip ok">Stretches done</span><h1 class="pname" style="margin-top:12px">Nice, ${esc(prof().name || 'there')}</h1><p class="muted">Drink some water. An easy walk is a great next step.</p></div><button class="btn pri big" data-act="pdone">Done</button></div>`; return; }
-  const ex = P.plan.map(p => p.kind === 'ex' ? { v: p.vid, n: VAR[p.vid]?.name || '', sets: p.log || [] } : null).filter(Boolean);
+  let ex = P.plan.map(p => p.kind === 'ex' ? { v: p.vid, n: VAR[p.vid]?.name || '', sets: p.log || [] } : null).filter(Boolean);
+  if (P.plan.some(p => p.round)) { const m = {}; ex.forEach(e => { if (m[e.v]) m[e.v].sets = m[e.v].sets.concat(e.sets); else m[e.v] = { v: e.v, n: e.n, sets: e.sets.slice() }; }); ex = Object.values(m); }
   const prs = [];
   ex.forEach(e => { const v = VAR[e.v]; if (!v || !e.sets.length) return; const prev = bestSet(e.v); const mine = e.sets.reduce((b, st) => { const sc = v.load ? (st.w || 0) * 1000 + (st.r || 0) : setVal(v, st); return !b || sc > b.sc ? { sc, st } : b; }, null); const psc = prev ? (v.load ? (prev.w || 0) * 1000 + (prev.r || 0) : setVal(v, prev)) : -1; if (prev && mine.sc > psc) prs.push({ v, st: mine.st }); });
   const sess = { id: uid('s'), start: P.started, dur: Math.round((Date.now() - P.started) / 1000), rid: P.rid, name: P.name, ex, ...(P.pain ? { pain: P.pain } : {}) };

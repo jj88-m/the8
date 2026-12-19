@@ -59,6 +59,12 @@
     'pushup-hold': { P: ['pecs', 'triceps'], S: ['fdelts', 'abs'] }, 'split-hold': { P: ['quads', 'glutes'], S: ['hamstrings', 'calves'] },
     'door-press': { P: ['pecs', 'fdelts'], S: ['triceps'] }, 'hollow-hold': { P: ['abs'], S: ['quads'] }, 'towel-pull': { P: ['traps', 'biceps'], S: ['forearms', 'rdelts'] }, 'lsit-chair': { P: ['abs', 'triceps'], S: ['quads', 'fdelts'] }, 'bench-dip': { P: ['triceps'], S: ['fdelts', 'pecs'] },
     'hip-hinge': { P: ['hamstrings'], S: ['glutes', 'lowback'] },
+    'ls-stretch': { P: ['hamstrings'], S: ['lowback', 'calves'] }, 'ls-toetap': { P: ['abs', 'fdelts'], S: ['quads', 'triceps'] }, 'ls-hop': { P: ['abs', 'fdelts'], S: ['quads', 'triceps', 'calves'] },
+    'ls-floatback': { P: ['fdelts', 'triceps', 'abs'], S: ['pecs', 'serratus'] }, 'ls-fold': { P: ['abs', 'quads', 'triceps'], S: ['fdelts', 'forearms'] },
+    'ls-legraise': { P: ['abs', 'quads'], S: ['triceps'] }, 'ls-slraise': { P: ['quads', 'abs'], S: ['triceps'] }, 'ls-hiplift': { P: ['triceps', 'traps'], S: ['abs', 'fdelts', 'forearms'] },
+    'lsit-tuck': { P: ['abs', 'triceps'], S: ['quads', 'fdelts', 'traps'] }, 'lsit-one': { P: ['abs', 'triceps', 'quads'], S: ['fdelts', 'traps'] }, 'lsit-full': { P: ['abs', 'quads', 'triceps'], S: ['fdelts', 'traps', 'forearms'] },
+    'cx-curl': { P: ['biceps'], S: ['forearms'] }, 'cx-press': { P: ['fdelts', 'sdelts'], S: ['triceps', 'traps'] }, 'cx-tri': { P: ['triceps'], S: ['fdelts', 'abs'] },
+    'cx-squat': { P: ['quads', 'glutes'], S: ['adductors', 'abs'] }, 'cx-lunge': { P: ['quads', 'glutes'], S: ['hamstrings', 'adductors', 'calves'] }, 'cx-row': { P: ['lats', 'traps'], S: ['biceps', 'rdelts', 'lowback'] }, 'cx-twist': { P: ['abs'], S: ['fdelts', 'lowback'] },
     'wu-jacks': { P: [], S: ['calves', 'sdelts', 'quads'] }, 'wu-arms': { P: ['fdelts', 'sdelts', 'rdelts'], S: [] }, 'wu-scap': { P: [], S: ['traps', 'pecs'] },
     'wu-hips': { P: [], S: ['abs', 'glutes'] }, 'wu-gm': { P: ['hamstrings'], S: ['lowback'] }, 'wu-squat': { P: [], S: ['quads', 'glutes'] },
   };

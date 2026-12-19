@@ -406,6 +406,7 @@ function autoProgress(q) { // returns [cur, target] or null
       if (a[1] === 'sessions') return [(s.sessions || []).length, +a[2]];
       if (a[1] === 'level') { const cur = ladderPos(a[2], (s.levels || {})[a[2]]), need = ladderPos(a[2], a[3]); return [Math.min(cur, need), need]; }
       if (a[1] === 'hold') { const ids = a[2].split(','); let best = 0; for (const ss of s.sessions || []) for (const e of ss.ex || []) if (ids.includes(e.v)) for (const x of e.sets || []) best = Math.max(best, x.s || 0); return [Math.min(best, +a[3]), +a[3]]; }
+      if (a[1] === 'sets') { let best = 0; for (const ss of s.sessions || []) for (const e of ss.ex || []) if (e.v === a[2]) best = Math.max(best, (e.sets || []).length); return [Math.min(best, +a[3]), +a[3]]; }
       if (a[1] === 'routine') return [Math.min((s.sessions || []).filter(x => x.rid === a[2]).length, +a[3]), +a[3]];
       if (a[1] === 'reps') { let best = 0; for (const ss of s.sessions || []) for (const e of ss.ex || []) if (e.v === a[2]) for (const x of e.sets || []) best = Math.max(best, x.r || 0); best = Math.max(best, a[2] === 'pullup' && P.pbs.pullmax ? P.pbs.pullmax.v : 0); return [Math.min(best, +a[3]), +a[3]]; }
       return null;

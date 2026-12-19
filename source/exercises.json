@@ -821,7 +821,8 @@
     "Fold forward from the hips, reaching toward your feet. Keep your back long.",
     "Breathe out to sink a little deeper. No bouncing."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "ls-toetap",
@@ -837,7 +838,8 @@
     "Tap that foot in toward your hands, then put it back. Switch feet.",
     "Keep your hips high and knees straight. Count every tap."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "ls-hop",
@@ -853,7 +855,8 @@
     "Squeeze your thighs up to your chest in the air.",
     "Land softly, walk or hop back, and repeat."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "ls-floatback",
@@ -871,7 +874,8 @@
     "Lift your feet and float them back to a plank, without stepping.",
     "Hop or step back to the crouch. Smooth and controlled."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "ls-fold",
@@ -890,7 +894,8 @@
     "Shoot one leg straight out in front, knee locked. Hold 1 second.",
     "Fold back to the crouch. Do all reps, then switch legs."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "ls-legraise",
@@ -906,7 +911,8 @@
     "Lift both legs off the floor as high as you can.",
     "Pause, then lower slowly. Knees stay straight the whole time."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "ls-slraise",
@@ -925,7 +931,8 @@
     "Lift one straight leg as high as you can, toes pointed. Pause.",
     "Lower slowly. Do all reps, then switch legs."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "ls-hiplift",
@@ -943,7 +950,8 @@
     "Push the handles down so your hips lift off the floor. Shoulders down.",
     "Hold 2 seconds, lower with control."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "lsit-tuck",
@@ -961,7 +969,8 @@
     "Lift your hips and pull your knees to your chest.",
     "Hold. When every set reaches 15 s, the app moves you to one-leg L-sits."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "lsit-one",
@@ -979,7 +988,8 @@
     "Keep the other knee pulled in. Push the handles away.",
     "Switch legs each set. At 15 s every set, the app moves you to the full L-sit."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
   },
   {
    "id": "lsit-full",
@@ -997,7 +1007,148 @@
     "Aim for legs level with the floor, toes pointed.",
     "Push the handles away the whole time. 10 seconds is the goal."
    ],
-   "skill": "lsit"
+   "skill": "lsit",
+   "pic": true
+  },
+  {
+   "id": "cx-curl",
+   "name": "Biceps curl",
+   "cue": "Stand tall with a dumbbell in each hand, palms forward. Pin your elbows to your sides, curl up, squeeze, and lower slowly.",
+   "steps": [
+    "Stand tall, a dumbbell in each hand, palms facing forward.",
+    "Pin your elbows to your sides.",
+    "Curl the weights up to your shoulders and squeeze.",
+    "Lower slowly all the way down."
+   ],
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "skill": "complex",
+   "pic": true
+  },
+  {
+   "id": "cx-press",
+   "name": "Overhead press",
+   "cue": "Dumbbells at your shoulders. Brace your stomach and press straight up until your arms lock out. Lower back to your shoulders.",
+   "steps": [
+    "Bring the dumbbells to your shoulders, palms facing in or forward.",
+    "Squeeze your glutes and brace your stomach. No leaning back.",
+    "Press straight up until your arms lock out overhead.",
+    "Lower with control back to your shoulders."
+   ],
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "skill": "complex",
+   "pic": true
+  },
+  {
+   "id": "cx-tri",
+   "name": "Overhead triceps extension",
+   "cue": "Hold one dumbbell or kettlebell overhead with both hands. Elbows point up. Lower it behind your head, then straighten your arms.",
+   "steps": [
+    "Hold one dumbbell (or kettlebell) overhead with both hands.",
+    "Keep your elbows pointing up and close to your head.",
+    "Bend only at the elbows to lower the weight behind your head.",
+    "Straighten your arms to lift it back up."
+   ],
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "skill": "complex",
+   "pic": true
+  },
+  {
+   "id": "cx-squat",
+   "name": "Front squat (dumbbells)",
+   "cue": "Dumbbells resting on your shoulders, elbows forward. Sit down between your heels with your chest up, then drive back up.",
+   "steps": [
+    "Rest the dumbbells on the front of your shoulders, elbows forward.",
+    "Feet shoulder-width, toes slightly out.",
+    "Sit down between your heels, chest up, knees tracking over your toes.",
+    "Drive up through your whole foot."
+   ],
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "skill": "complex",
+   "pic": true
+  },
+  {
+   "id": "cx-lunge",
+   "name": "Reverse lunge (alternating)",
+   "cue": "Dumbbells at your sides. Step one foot back and lower until the back knee nearly touches the floor. Push back up and switch legs. Ten in total.",
+   "steps": [
+    "Stand tall with the dumbbells at your sides.",
+    "Step one foot back and lower straight down.",
+    "Back knee just above the floor, front knee over the ankle.",
+    "Push through the front foot to stand. Alternate legs: 10 in total."
+   ],
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "skill": "complex",
+   "pic": true
+  },
+  {
+   "id": "cx-row",
+   "name": "Bent-over row",
+   "cue": "Hinge forward with a flat back and soft knees, dumbbells hanging. Pull them to your hips, squeeze your shoulder blades, and lower slowly.",
+   "steps": [
+    "Soft knees, hinge at the hips until your chest is leaning well forward.",
+    "Flat back, dumbbells hanging under your shoulders.",
+    "Pull the weights to your hips, elbows close, shoulder blades squeezed.",
+    "Lower slowly. Keep the hinge the whole set."
+   ],
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "skill": "complex",
+   "pic": true
+  },
+  {
+   "id": "cx-twist",
+   "name": "Standing twists",
+   "cue": "Hold one weight at chest height with both hands. Keep your hips facing forward and rotate your upper body side to side. Ten in total.",
+   "steps": [
+    "Hold one dumbbell or kettlebell at chest height with both hands.",
+    "Feet shoulder-width, knees soft, hips facing forward.",
+    "Rotate your chest and the weight to one side, then the other.",
+    "Smooth and controlled. 10 in total (5 each way)."
+   ],
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "skill": "complex",
+   "pic": true
   }
  ],
  "warmup": [

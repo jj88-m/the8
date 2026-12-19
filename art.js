@@ -37,7 +37,7 @@
     const up = [Math.cos(t), Math.sin(t)], front = p.sup ? [up[1], -up[0]] : [-up[1], up[0]];
     // knees always bend toward the front; elbows always point back and toward the hips
     const kneePole = front;
-    const elbowPole = p.ep === 'down' ? [-up[0], -up[1]] : p.e === 'back' ? [-front[0] + up[0] * 0.3, -front[1] + up[1] * 0.3] : [-front[0] - up[0] * 0.6, -front[1] - up[1] * 0.6]; // 'back': dips, elbows straight back
+    const elbowPole = p.ep === 'down' ? [-up[0], -up[1]] : p.ep === 'up' ? [up[0] + front[0] * 0.2, up[1] + front[1] * 0.2] : p.e === 'back' ? [-front[0] + up[0] * 0.3, -front[1] + up[1] * 0.3] : [-front[0] - up[0] * 0.6, -front[1] - up[1] * 0.6]; // 'back': dips, elbows straight back
     const [el, hand] = ik(sh, p.hand, UA, FA, elbowPole);
     const [el2, hand2] = ik(sh, p.hand2 || p.hand, UA, FA, elbowPole);
     const [kn, foot] = ik(hip, p.foot, TH, SH, kneePole);
@@ -135,6 +135,26 @@
     'cd-ham': [{ hip: [94, 92], t: -58, hand: [116, 114], foot: [124, 150], foot2: [92, 150] }, { hip: [92, 93], t: -48, hand: [119, 118], foot: [124, 150], foot2: [92, 150] }],
     'cd-hip': [{ hip: [92, 118], t: -88, hand: [96, 116], foot: [126, 150], foot2: [58, 150] }, { hip: [96, 120], t: -94, hand: [98, 118], foot: [126, 150], foot2: [58, 150] }],
     'cd-calf': [{ hip: [96, 92], t: -72, hand: [154, 70], foot: [114, 150], foot2: [62, 150] }, { hip: [100, 94], t: -68, hand: [154, 70], foot: [116, 150], foot2: [62, 150] }],
+    // L-sit Path (parallettes at x≈94, handle height y=134; floor y=150)
+    'ls-stretch': [{ hip: [80, 142], t: -68, hand: [124, 140], foot: [140, 147] }, { hip: [80, 142], t: -38, hand: [138, 143], foot: [140, 147], head: 10 }],
+    'ls-toetap': [{ hip: [100, 92], t: 38, hand: [174, 150], foot: [85, 150], head: 6 }, { hip: [100, 92], t: 38, hand: [174, 150], foot: [130, 142], foot2: [85, 150], head: 6 }],
+    'ls-hop': [{ hip: [104, 90], t: 40, hand: [168, 150], foot: [84, 150], head: 6 }, { hip: [132, 70], t: 70, hand: [168, 150], foot: [140, 132], head: 6 }],
+    'ls-floatback': [{ hip: [102, 124], t: -58, hand: [128, 134], foot: [108, 150], head: 4 }, o(plank([42, 150], [125, 87]), { hand: [128, 134], foot: [42, 150] })],
+    'ls-fold': [{ hip: [92, 130], t: -80, hand: [99, 134], foot: [106, 150], foot2: [102, 150] }, { hip: [95, 127], t: -86, hand: [97, 134], foot: [154, 128], foot2: [104, 150] }],
+    'ls-legraise': [{ hip: [80, 142], t: -102, hand: [92, 147], foot: [140, 147] }, { hip: [80, 142], t: -106, hand: [92, 147], foot: [134, 117] }],
+    'ls-slraise': [{ hip: [92, 142], t: -96, hand: [93, 134], foot: [152, 147] }, { hip: [92, 142], t: -100, hand: [93, 134], foot: [145, 114], foot2: [152, 147] }],
+    'ls-hiplift': [{ hip: [92, 142], t: -94, hand: [93, 134], foot: [152, 147] }, { hip: [94, 128], t: -90, hand: [94, 134], foot: [154, 147] }],
+    'lsit-tuck': [{ hip: [95, 128], t: -93, hand: [94, 134], foot: [116, 139] }, { hip: [95, 126], t: -93, hand: [94, 134], foot: [117, 137] }],
+    'lsit-one': [{ hip: [95, 128], t: -96, hand: [94, 134], foot: [154, 129], foot2: [116, 139] }, { hip: [95, 126], t: -96, hand: [94, 134], foot: [154, 127], foot2: [117, 137] }],
+    'lsit-full': [{ hip: [95, 128], t: -98, hand: [94, 134], foot: [154, 130] }, { hip: [95, 126], t: -98, hand: [94, 134], foot: [155, 127] }],
+    // one-dumbbell complex (Centr reel): 7 moves × 10, back to back
+    'cx-curl': [o(STAND, { hand: [106, 95] }), o(STAND, { hand: [118, 55] })],
+    'cx-press': [o(STAND, { hand: [102, 26], ep: 'down' }), o(STAND, { hand: [101, -4] })],
+    'cx-tri': [o(STAND, { hand: [101, -4] }), o(STAND, { hand: [88, 30], ep: 'up' })],
+    'cx-squat': [o(STAND, { hand: [114, 50], ep: 'down' }), o(sqB, { hand: [124, 82] })],
+    'cx-lunge': [o(STAND, { hand: [103, 98] }), { hip: [94, 122], t: -88, hand: [97, 128], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
+    'cx-row': [{ hip: [84, 94], t: -22, hand: [126, 130], foot: [100, 150], foot2: [96, 150] }, { hip: [84, 94], t: -22, hand: [106, 104], foot: [100, 150], foot2: [96, 150], e: 'up' }],
+    'cx-twist': [o(STAND, { hand: [146, 70] }), o(STAND, { hand: [114, 72], hand2: [104, 72] })],
   };
 
   const PROPS = {
@@ -147,6 +167,9 @@
     'box-squat': { chair: [46, 80, 116] }, 'goblet-squat': { wt: 'kbhand' }, 'tempo-squat': { wt: 'kbhand' },
     'supported-split': { rail: [76, 156, 96] }, 'mk-pullup': BAR, 'mk-row': RAIL_ROW, 'mk-dip': RAIL_DIP, 'cd-lat': { chair: [150, 190, 112] }, 'cd-quad': { wall: 156 }, 'cd-calf': { wall: 160 }, 'db-split': { wt: 'hand' }, 'bulgarian': { chair: [26, 64, 114] },
     'kb-rdl': { wt: 'kbhand' }, 'sl-rdl': { wt: 'kbhand' },
+    'ls-floatback': { par: [128, 134] }, 'ls-fold': { par: [98, 134] }, 'ls-slraise': { par: [93, 134] }, 'ls-hiplift': { par: [94, 134] },
+    'lsit-tuck': { par: [94, 134] }, 'lsit-one': { par: [94, 134] }, 'lsit-full': { par: [94, 134] },
+    'cx-curl': { wt: 'hand' }, 'cx-press': { wt: 'hand' }, 'cx-tri': { wt: 'kbhand' }, 'cx-squat': { wt: 'hand' }, 'cx-lunge': { wt: 'hand' }, 'cx-row': { wt: 'hand' }, 'cx-twist': { wt: 'kbhand' },
   };
 
   const f = n => n.toFixed(1);
