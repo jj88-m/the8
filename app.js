@@ -1687,6 +1687,59 @@ function startIsoTest() {
   sheet(`<h2>Push-up hold test</h2><p class="small">Get into the bottom of a push-up (chest a fist above the floor, elbows tucked) and hold as long as your body stays <b>straight</b>. Tap <b>Stop</b> the moment your hips sag. Push the floor away the whole time.</p>
     <p class="tiny muted">Your time sets your level: under 15 s easier versions · 15–30 s standard · 30–60 s strong · over 60 s advanced.</p><button class="btn pri big" data-act="isotestgo">Start the test</button>`);
 }
+/* ---- Progression for routines without their own ladder (round routines, L-sit Path drills) ----
+   Rate the whole workout at the end: Easy / Just right / Hard (session RPE, Foster et al. 2001).
+   Two fully completed Easy sessions in a row → one step harder (ACSM 2009: progress once you beat the target, +2–10% load).
+   Two Hard sessions in a row → one step easier. Anything else → keep. After every change the count starts again. */
+const SKILL_BASE = {}; EX.variants.filter(v => v.skill === 'lsit' && !['lsit-tuck', 'lsit-one', 'lsit-full'].includes(v.id)).forEach(v => { SKILL_BASE[v.id] = [v.min, v.max]; });
+function applySkillTargets() {
+  for (const [id, [mn, mx]] of Object.entries(SKILL_BASE)) {
+    const v = VAR[id], n = (S.skillAdj || {})[id] || 0; if (!v) continue;
+    const step = v.type === 'time' ? 5 : Math.max(1, Math.round(mx * 0.1));
+    v.min = Math.max(1, mn + n * step); v.max = Math.max(v.min, mx + n * step);
+  }
+}
+const progRoutine = r => !!(r && (r.circuit || r.skill === 'lsit'));
+const CIRC_CAP = { rcx: 10, rhv: 3 };
+function progStep(r, dir) {
+  const msgs = [];
+  if (r.circuit) {
+    const rounds = Math.max(...r.items.map(i => i.sets)), cap = r.circuit.maxRounds || CIRC_CAP[r.id] || 6;
+    if (dir > 0) {
+      if (rounds < cap) { r.items.forEach(i => i.sets = rounds + 1); msgs.push(`+1 round: ${rounds} → ${rounds + 1}`); }
+      else if (r.circuit.roundRest > 60) { r.circuit.roundRest -= 15; msgs.push(`Rest between rounds ${r.circuit.roundRest + 15} → ${r.circuit.roundRest} s`); }
+      else {
+        let n = 0; r.items.forEach(i => { const v = resolve(i); if (v && v.load && S.weights[v.id] > 0) { S.weights[v.id] = Math.round(S.weights[v.id] * 1.05 * 2) / 2 || S.weights[v.id] + S.settings.inc; n++; } });
+        msgs.push(n ? `+5% weight on ${n} weighted move${n > 1 ? 's' : ''}` : 'Use a heavier weight or a stronger band next time');
+      }
+    } else {
+      if (rounds > 2) { r.items.forEach(i => i.sets = rounds - 1); msgs.push(`−1 round: ${rounds} → ${rounds - 1}`); }
+      else { r.circuit.roundRest = Math.min(180, r.circuit.roundRest + 30); msgs.push(`More rest between rounds: ${r.circuit.roundRest} s`); }
+    }
+  } else {
+    S.skillAdj = S.skillAdj || {}; let n = 0;
+    r.items.forEach(i => { const v = resolve(i); if (!v || !SKILL_BASE[v.id]) return; const cur = S.skillAdj[v.id] || 0, nx = Math.max(-2, Math.min(4, cur + dir)); if (nx !== cur) { S.skillAdj[v.id] = nx; n++; } });
+    applySkillTargets();
+    if (n) msgs.push(dir > 0 ? `Drill targets up ~10% (${n} drills)` : `Drill targets down ~10% (${n} drills)`);
+    else msgs.push(dir > 0 ? 'Drills are at their top targets: keep the L-sit hold progressing' : 'Drills are at their easiest targets');
+  }
+  r.progAt = Date.now(); r.progLog = (r.progLog || []).concat({ t: Date.now(), d: dir, m: msgs.join(' · ') }).slice(-20);
+  return msgs.join(' · ');
+}
+function rateSession(sid, rating) {
+  const sess = S.sessions.find(s => s.id === sid); if (!sess) return '';
+  sess.rate = rating;
+  const r = S.routines.find(x => x.id === sess.rid); if (!progRoutine(r)) { save(); return ''; }
+  const recent = S.sessions.filter(s => s.rid === r.id && s.rate && s.start > (r.progAt || 0)).slice(-2);
+  let out = '';
+  if (recent.length === 2 && recent.every(s => s.rate === 'easy' && s.full)) out = '⬆ ' + progStep(r, +1);
+  else if (recent.length === 2 && recent.every(s => s.rate === 'hard')) out = '⬇ ' + progStep(r, -1);
+  else if (rating === 'easy' && sess.full) out = 'One more Easy session in a row and this routine steps up.';
+  else if (rating === 'easy') out = 'Easy, but not every set was done: finish the whole routine to count toward a step up.';
+  else if (rating === 'hard') out = 'Noted. If the next one is Hard too, it eases off one step.';
+  else out = 'Just right: keep this level.';
+  save(); return out;
+}
 function isoAfterSession(sess) {
   const msgs = [];
   if (sess.rid === 'riso-test') { const e = (sess.ex || []).find(x => x.v === 'pushup-hold'), s = e && e.sets.length ? Math.max(...e.sets.map(x => x.s || 0)) : 0; if (s) { S.isoTests = (S.isoTests || []).concat({ t: Date.now(), s }); S.isoAdj = {}; applyIsoTargets(); msgs.push(`Push-up hold: ${s} s → ${ISO_TIER[isoTierOf(s)].n}. Your hold targets are set.`); } }
@@ -1933,7 +1986,8 @@ function finishWorkout() {
   if (P.plan.some(p => p.round)) { const m = {}; ex.forEach(e => { if (m[e.v]) m[e.v].sets = m[e.v].sets.concat(e.sets); else m[e.v] = { v: e.v, n: e.n, sets: e.sets.slice() }; }); ex = Object.values(m); }
   const prs = [];
   ex.forEach(e => { const v = VAR[e.v]; if (!v || !e.sets.length) return; const prev = bestSet(e.v); const mine = e.sets.reduce((b, st) => { const sc = v.load ? (st.w || 0) * 1000 + (st.r || 0) : setVal(v, st); return !b || sc > b.sc ? { sc, st } : b; }, null); const psc = prev ? (v.load ? (prev.w || 0) * 1000 + (prev.r || 0) : setVal(v, prev)) : -1; if (prev && mine.sc > psc) prs.push({ v, st: mine.st }); });
-  const sess = { id: uid('s'), start: P.started, dur: Math.round((Date.now() - P.started) / 1000), rid: P.rid, name: P.name, ex, ...(P.pain ? { pain: P.pain } : {}) };
+  const full = P.plan.filter(p => p.kind === 'ex').every(p => (p.log || []).length >= p.sets);
+  const sess = { id: uid('s'), start: P.started, dur: Math.round((Date.now() - P.started) / 1000), rid: P.rid, name: P.name, ex, full, ...(P.pain ? { pain: P.pain } : {}) };
   const logged = ex.some(e => e.sets.length);
   if (logged) { S.sessions.push(sess); save({ months: [monthKey(sess.start)] }); try { isoAfterSession(sess); } catch (e) { } }
   LockCtl.off();
@@ -1941,10 +1995,12 @@ function finishWorkout() {
   const ids = ['workout_done']; if (prs.length) ids.push('pr'); if (ready.length) ids.push('levelup');
   Voice.say(ids);
   const totalReps = ex.reduce((a, e) => a + e.sets.reduce((b, st) => b + (st.r || 0), 0), 0);
+  const rate = logged && progRoutine(S.routines.find(x => x.id === P.rid));
   const el = $('.player'); P = null; savePlayer(); clearInterval(tickT);
   if (!el) return;
   el.innerHTML = `<div class="wrapc"><div style="text-align:center;margin-top:10px"><span class="chip ok">Workout complete</span><h1 class="pname" style="margin-top:10px">Great job${prof().name ? ', ' + esc(prof().name) : ''}</h1><p class="muted">${esc(sess.name)} · ${fmtDate(sess.start)}</p></div>
     <div class="stats"><div class="stat"><div class="num">${Math.round(sess.dur / 60)}</div><div class="tiny muted">minutes</div></div><div class="stat"><div class="num">${ex.reduce((a, e) => a + e.sets.length, 0)}</div><div class="tiny muted">sets</div></div><div class="stat"><div class="num">${totalReps}</div><div class="tiny muted">reps</div></div></div>
+    ${rate ? `<section class="card" id="srate" style="border-color:var(--accent)"><h3>How was the whole workout?</h3><p class="small muted">${full ? 'All sets done.' : 'Some sets were skipped.'} Two Easy in a row makes this routine one step harder; two Hard in a row eases it off.</p><div class="row" style="margin-top:8px"><button class="btn" data-act="srate" data-s="${sess.id}" data-r="easy">😌 Easy</button><button class="btn" data-act="srate" data-s="${sess.id}" data-r="ok">👍 Just right</button><button class="btn" data-act="srate" data-s="${sess.id}" data-r="hard">🥵 Hard</button></div></section>` : ''}
     ${logged ? `<section class="card"><h3>Muscles you trained</h3>${bodyMap(muscleScores(ex))}</section>` : ''}
     ${prs.length ? `<section class="card"><h3>New personal records</h3>${prs.map(x => `<div class="setrow" style="min-height:0;padding:8px 0"><span>${esc(x.v.name)}</span><b>${setText(x.v, x.st)}</b></div>`).join('')}</section>` : ''}
     ${ready.length ? `<section class="card" style="border-color:var(--accent)"><h3>Ready to level up</h3>${ready.map(x => `<div class="setrow"><span>${esc(SLOT[x.slot].name)}: ${x.kind === 'level' ? esc(x.next.name) : '+' + S.settings.inc + unit()}</span><button class="btn pri sm" data-act="levelup" data-slot="${x.slot}">Apply</button></div>`).join('')}</section>` : ''}
@@ -2089,6 +2145,7 @@ const A = {
   pskiprest: () => { Voice.stop(); P.restIntoNext = false; announceSet(); },
   pskipwarm: () => { Voice.stop(); while (P.i < P.plan.length - 1 && cur().kind === 'warm') P.i++; P.set = 0; if (isWork(cur())) { if (!isTest()) Voice.say(['workout_start']); announceSet(); } else finishWorkout(); },
   pnextwarm: () => { Voice.stop(); P.end = Date.now(); tick(); },
+  srate: el => { const d = el.dataset, m = rateSession(d.s, d.r); const c = $('#srate'); if (c) c.innerHTML = `<h3>Thanks: rated ${d.r === 'ok' ? 'Just right' : d.r === 'easy' ? 'Easy' : 'Hard'}</h3><p class="small">${esc(m)}</p>`; if (m.startsWith('⬆') || m.startsWith('⬇')) toast(m); },
   pdone: () => { closePlayer(); go('today'); },
   pswap: () => { A.pmenu(); const b = document.querySelector('.sheet [data-o="swap"]'); if (b) b.click(); },
   pain: () => {
@@ -2147,7 +2204,7 @@ document.addEventListener('toggle', e => { if (e.target.classList && e.target.cl
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.sheet-bg')) closeSheet(); });
 
 /* ============ init ============ */
-load(); rebuildCatalog(); applyLook(); stepsFromURL(); hrFromURL(); applyIsoTargets(); setTimeout(exportWeek, 500);
+load(); rebuildCatalog(); applyLook(); stepsFromURL(); hrFromURL(); applyIsoTargets(); applySkillTargets(); setTimeout(exportWeek, 500);
 EX.slots.forEach(sl => { if (!VAR[S.levels[sl.id]]) S.levels[sl.id] = ladder(sl.id)[0].id; });
 render();
 Sync.init();
