@@ -445,6 +445,7 @@ const CAT_GROUPS = [
   ['lsit', 'L-sit Path', v => v.skill === 'lsit'],
   ['complex', 'Dumbbell complex', v => v.skill === 'complex'],
   ['hv', 'Bands & kettlebell (Hemsworth)', v => v.skill === 'hv'],
+  ['other', 'Other exercises', v => !v.slot && !v.iso && !['lsit', 'complex', 'hv'].includes(v.skill)],
 ];
 function anyEx(id) { return VAR[id] || (EX.warmup || []).find(x => x.id === id) || (EX.cooldown || []).find(x => x.id === id) || (EX.orset || []).find(x => x.id === id) || null; }
 function exTarget(v) {
@@ -456,6 +457,7 @@ function catRow(v, sub) {
   return `<button class="opt catrow" data-act="go" data-h="guide-v~${v.id}" data-name="${esc((v.name + ' ' + (sub || '') + ' ' + (v.equip || []).map(e => EQUIP[e] || e).join(' ') + ' ' + (v.skill === 'lsit' ? 'l-sit' : '')).toLowerCase())}"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(v.name)}</b><p class="tiny muted">${esc(sub ? sub + ' · ' : '')}${exTarget(v)}</p></div></button>`;
 }
 function catSection(key, title, rows, open) {
+  if (!rows.length) return '';
   return `<details class="card catgrp" data-k="${key}" ${open ? 'open' : ''}><summary><b>${esc(title)}</b> <span class="chip">${rows.length}</span></summary>${rows.join('')}</details>`;
 }
 function exCatalogue() {
