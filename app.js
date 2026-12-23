@@ -454,7 +454,7 @@ function exTarget(v) {
   return (v.type === 'time' ? r + ' s' : r + ' reps') + (v.perSide ? ' each side' : '');
 }
 function catRow(v, sub) {
-  return `<button class="opt catrow" data-act="go" data-h="guide-v~${v.id}" data-name="${esc((v.name + ' ' + (sub || '') + ' ' + (v.equip || []).map(e => EQUIP[e] || e).join(' ') + ' ' + (v.skill === 'lsit' ? 'l-sit' : '')).toLowerCase())}"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(v.name)}</b><p class="tiny muted">${esc(sub ? sub + ' · ' : '')}${exTarget(v)}</p></div></button>`;
+  return `<button class="opt catrow" data-act="go" data-h="guide-v~${v.id}" data-name="${esc((v.name + ' ' + (sub || '') + ' ' + (v.equip || []).map(e => EQUIP[e] || e).join(' ') + ' ' + (v.skill === 'lsit' ? 'l-sit lsit' : '') + ' ' + (v.slot && SLOT[v.slot] ? SLOT[v.slot].name + ' ' + SLOT[v.slot].muscles : '') + ' ' + (v.cue || '')).toLowerCase())}"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(v.name)}</b><p class="tiny muted">${esc(sub ? sub + ' · ' : '')}${exTarget(v)}</p></div></button>`;
 }
 function catSection(key, title, rows, open) {
   if (!rows.length) return '';
@@ -468,18 +468,20 @@ function exCatalogue() {
   secs.push(catSection('cd', 'Cool-down stretches', (EX.cooldown || []).map(v => catRow(v))));
   secs.push(catSection('or', 'After a long case', (EX.orset || []).map(v => catRow(v))));
   const n = EX.variants.length + (EX.warmup || []).length + (EX.cooldown || []).length + (EX.orset || []).length;
-  return `<h3 style="margin:22px 0 8px">All exercises <span class="chip">${n}</span></h3>
-  <input class="catsearch" type="search" placeholder="Search exercises (e.g. L-sit, band, squat)" oninput="guideFilter(this.value)" aria-label="Search exercises">
+  return `<h3 id="cathead" style="margin:22px 0 8px">All exercises <span class="chip">${n}</span></h3>
   <div id="catalogue">${secs.join('')}</div><p class="tiny muted" id="catnone" hidden>No exercise matches.</p>`;
 }
 window.guideFilter = q => {
   q = q.trim().toLowerCase(); let any = 0;
   document.querySelectorAll('#catalogue .catgrp').forEach(d => {
     let n = 0; d.querySelectorAll('.catrow').forEach(b => { const on = !q || b.dataset.name.includes(q); b.hidden = !on; n += on; });
-    d.querySelectorAll('p.tiny').forEach(p => { let nx = p.nextElementSibling, vis = false; while (nx && nx.classList.contains('catrow')) { vis = vis || !nx.hidden; nx = nx.nextElementSibling; } p.hidden = !vis; });
+    d.querySelectorAll(':scope > p.tiny').forEach(p => { let nx = p.nextElementSibling, vis = false; while (nx && nx.classList.contains('catrow')) { vis = vis || !nx.hidden; nx = nx.nextElementSibling; } p.hidden = !vis; });
     d.hidden = !n; if (q) d.open = true; any += n;
   });
-  const none = document.getElementById('catnone'); if (none) none.hidden = !!any;
+  const none = document.getElementById('catnone'); if (none) none.hidden = !!any || !q;
+  const main = document.getElementById('guidemain'); if (main) main.hidden = !!q;
+  const head = document.getElementById('cathead'); if (head) { head.firstChild.textContent = q ? (any ? any + ' found ' : '') : 'All exercises '; const ch = head.querySelector('.chip'); if (ch) ch.hidden = !!q; }
+  if (!q) document.querySelectorAll('#catalogue .catgrp').forEach(d => d.open = false);
 };
 function vGuideVar(id) {
   const v = anyEx(id); if (!v) return vGuide('');
@@ -500,12 +502,13 @@ function vGuide(slot) {
   if (slot && slot.startsWith('v~')) return vGuideVar(slot.slice(2));
   if (slot && SLOT[slot]) return vGuideSlot(slot);
   let html = `<div class="top"><div><h1>Exercise guide</h1><p class="muted small" style="margin-top:4px">The only 8 movements you need, each with a ladder from easiest to hardest.</p></div></div>
+  <div class="guidesearch"><input class="catsearch" id="guideq" type="search" placeholder="🔍 Search all exercises (e.g. L-sit, band, squat)" oninput="guideFilter(this.value)" autocomplete="off" aria-label="Search all exercises"></div><div id="guidemain">
   <div class="card row between"><div><b>Max-rep test</b><p class="small muted">${S.testedAt ? 'Last taken ' + fmtDate(S.testedAt) + '. Retest every 6–8 weeks.' : 'Find your starting level for all 8 moves.'}</p></div><button class="btn sm pri" data-act="starttest">${S.testedAt ? 'Retest' : 'Start'}</button></div>`;
   html += `<p class="grp-title">Isometric holds</p><section class="card"><p class="small muted">Holding still builds strength too. Long holds: make the last 5 seconds a real fight (about 7/10). Short overcoming pushes and pulls: 10/10, reached as fast as you can, 3–5 s. Keep breathing, and hold the hard part of the move, not the easy top. Find your level with a push-up hold, counting only the seconds your body stays straight: under 15 s → easier versions · 15–30 s → run the plan · 30–60 s → add a backpack or put your feet up · over 60 s → ready for full L-sit and wall handstand. Plan: Holds A Mon & Fri, Holds B Wed (about 15 min each, on top of normal training); the 5-minute version beats skipping. Give it 12 weeks; retest every 4. Stop if a joint hurts (not just burns). If your blood pressure is already high, check with a doctor first: hard holds raise it while you hold.</p></section>`;
   GROUPS.forEach(g => {
     html += `<p class="grp-title">${esc(g)}</p>` + EX.slots.filter(s => s.group === g).map(s => { const v = VAR[S.levels[s.id]]; return `<button class="card list-btn" style="display:block;width:100%" data-act="go" data-h="guide-${s.id}"><div class="row"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(s.name)}</b><p class="small muted">${esc(s.muscles)}</p></div><span class="chip">L${v.level}</span></div></button>`; }).join('');
   });
-  html += exCatalogue();
+  html += '</div>' + exCatalogue();
   return html;
 }
 function vGuideSlot(slot) {
