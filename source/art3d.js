@@ -59,6 +59,12 @@
     'pushup-hold': { P: ['pecs', 'triceps'], S: ['fdelts', 'abs'] }, 'split-hold': { P: ['quads', 'glutes'], S: ['hamstrings', 'calves'] },
     'door-press': { P: ['pecs', 'fdelts'], S: ['triceps'] }, 'hollow-hold': { P: ['abs'], S: ['quads'] }, 'towel-pull': { P: ['traps', 'biceps'], S: ['forearms', 'rdelts'] }, 'lsit-chair': { P: ['abs', 'triceps'], S: ['quads', 'fdelts'] }, 'bench-dip': { P: ['triceps'], S: ['fdelts', 'pecs'] },
     'hip-hinge': { P: ['hamstrings'], S: ['glutes', 'lowback'] },
+    'pushup-hold': { P: ['pecs', 'triceps'], S: ['abs', 'fdelts'] }, 'split-hold': { P: ['quads', 'glutes'], S: ['adductors', 'calves'] },
+    'door-press': { P: ['pecs', 'fdelts'], S: ['triceps', 'abs'] }, 'towel-pull': { P: ['traps', 'biceps', 'lowback'], S: ['forearms', 'glutes', 'hamstrings'] },
+    'hollow-hold': { P: ['abs'], S: ['quads', 'fdelts'] }, 'lsit-chair': { P: ['abs', 'triceps'], S: ['quads', 'fdelts', 'traps'] },
+    'wu-wrist': { P: ['forearms'], S: [] }, 'wu-hip90': { P: ['quads'], S: ['glutes', 'abs'] },
+    'cd-chest': { P: ['pecs'], S: ['fdelts', 'biceps'] }, 'cd-lat': { P: ['lats'], S: ['triceps', 'rdelts'] }, 'cd-quad': { P: ['quads'], S: [] }, 'cd-ham': { P: ['hamstrings'], S: ['calves', 'lowback'] },
+    'cd-hip': { P: ['quads'], S: ['abs'] }, 'cd-calf': { P: ['calves'], S: ['hamstrings'] }, 'or-roll': { P: ['traps', 'sdelts'], S: ['fdelts', 'rdelts'] }, 'or-ext': { P: ['abs', 'pecs'], S: ['fdelts'] },
     'hv-curl': { P: ['biceps'], S: ['forearms'] },
     'hv-revfly': { P: ['rdelts', 'traps'], S: ['lats'] },
     'hv-sidebend': { P: ['abs'], S: ['lowback'] },
@@ -252,7 +258,9 @@
         prop: new THREE.MeshStandardMaterial({ color: dark ? 0x6b737f : 0x8a9099, roughness: .45, metalness: .35 }),
         wood: new THREE.MeshStandardMaterial({ color: dark ? 0x7a6450 : 0xb89272, roughness: .8 }),
         wt: new THREE.MeshStandardMaterial({ color: dark ? 0x3a3f47 : 0x2e3238, roughness: .4, metalness: .5 }),
-        wall: new THREE.MeshStandardMaterial({ color: dark ? 0x3b414b : 0xd8d2c6, roughness: 1, transparent: true, opacity: .28, depthWrite: false }),
+        band: new THREE.MeshStandardMaterial({ color: 0x2bb673, roughness: .55, emissive: 0x062a16 }),
+        wall: new THREE.MeshStandardMaterial({ color: dark ? 0x5a616c : 0xc9c1b2, roughness: 1, transparent: true, opacity: .62, depthWrite: false }),
+        towel: new THREE.MeshStandardMaterial({ color: 0xe8dcc4, roughness: .95 }),
       };
       propsGroup = new THREE.Group(); scene.add(propsGroup); buildProps();
       if (!TH && !MODEL_DONE) { const bar = document.createElement('div'); bar.className = 'm3load'; bar.innerHTML = '<span>Loading 3D body…</span><i><b></b></i>'; host.appendChild(bar);
@@ -332,6 +340,7 @@
       if (pr.rail && Math.abs(h[1] - pr.rail[2]) < 4 && h[0] >= pr.rail[0] - 4 && h[0] <= pr.rail[1] + 4) { const u = Math.min(1, Math.max(0, (shY - h[1] + 2) / 10)), pull = u * u * (3 - 2 * u); const v = BC(K(W(h[0], (FLOOR - pr.rail[2]) * S + 0.045 - 0.105 * pull), 'grip'), (FLOOR - pr.rail[2]) * S); v.r = 0.03; return v; } // pulling: wrist eases below the rail
       if (pr.par && Math.abs(h[1] - pr.par[1]) < 4) { const v = BC(K(W(h[0], (FLOOR - pr.par[1]) * S + 0.045), 'grip'), (FLOOR - pr.par[1]) * S); v.r = 0.025; return v; }
       if (pr.chair && Math.abs(h[1] - pr.chair[2]) < 4 && h[0] >= pr.chair[0] - 4 && h[0] <= pr.chair[1] + 4) return K(W(h[0], (FLOOR - pr.chair[2]) * S + 0.03), 'flat');
+      if (pr.chairs && Math.abs(h[1] - pr.chairs[2]) < 4 && h[0] >= pr.chairs[0] - 4 && h[0] <= pr.chairs[1] + 4) return K(W(h[0], (FLOOR - pr.chairs[2]) * S + 0.03), 'flat');
       return null;
     }
     function anchorFoot(f, pr, sgz, ankleH) {
@@ -356,17 +365,19 @@
       const torsoAt = (h) => basisM(fwd, tdir, h);
       const T = (Mt, p) => new THREE.Vector3(...p).applyMatrix4(MD.restInv.torso).applyMatrix4(Mt);
       let Mt = torsoAt(hipW);
+      const sideW = (spec, s, d) => spec ? (q => q[0] + (q[1] - q[0]) * k)(spec[s === 'N' || s === 'n' ? 0 : 1]) : d;
       const solve = (Mt) => {
         const out = {};
         const zw = new THREE.Vector3(0, 0, 1).transformDirection(Mt).z >= 0 ? 1 : -1;
         for (const [s, sg0, ha, ft] of sides) {
           const sg = sg0 * zw;
           const S0 = T(Mt, R.joints[s === 'N' ? 'shoulderR' : 'shoulderL']), H0 = T(Mt, R.joints[s === 'N' ? 'hipR' : 'hipL']);
-          let aH = anchorHand(ha, pr, sg * grip, j.sh[1]);
+          const gS = sideW(pr.gw, s, grip), fS = sideW(pr.fz, s, fzs);
+          let aH = anchorHand(ha, pr, sg * gS, j.sh[1]);
           if (!aH) { // same for a hand that holds a bar or rests on a support at either end of the move
             if (!state.ha) state.ha = {};
             if (!(s in state.ha)) { state.ha[s] = null; for (const kk of [0, 1]) { const jj = Art.pose(state.vid, kk).j, h2 = s === 'N' ? jj.hand : jj.hand2; const a2 = anchorHand(h2, pr, 0, jj.sh[1]); if (a2) state.ha[s] = a2; } }
-            const c = state.ha[s]; if (c) { aH = new THREE.Vector3((ha[0] - 100) * S, c.y, sg * grip); aH.kind = c.kind; aH.r = c.r; if (c.bc) aH.bc = new THREE.Vector3(aH.x, c.bc.y, 0); }
+            const c = state.ha[s]; if (c) { aH = new THREE.Vector3((ha[0] - 100) * S, c.y, sg * gS); aH.kind = c.kind; aH.r = c.r; if (c.bc) aH.bc = new THREE.Vector3(aH.x, c.bc.y, 0); }
           }
           if (aH && aH.bc) aH.bc.z = aH.kind === 'grip' ? sg * RAILW : aH.z; // rails and parallettes sit at fixed width
           if (aH && aH.bc) { // aim the palm (not the bar's centre) so the body is placed for a real grip from the start
@@ -377,14 +388,14 @@
             const gf = gripFit(aH.r), p_ = aH.bc.clone().addScaledVector(hf_, -gf.o[1] + GW()).addScaledVector(hn_, -gf.o[0]); // the arm's end point sits a little past the wrist
             const bc_ = aH.bc, kd_ = aH.kind, r_ = aH.r; aH = p_; aH.bc = bc_; aH.kind = kd_; aH.r = r_;
           }
-          let aF = anchorFoot(ft, pr, sg * fzs, R.ankleH);
+          let aF = anchorFoot(ft, pr, sg * fS, R.ankleH);
           if (!aF) { // a foot that is planted at either end of the move stays planted the whole way (no popping on and off the floor)
             if (!state.fa) state.fa = {};
             if (!(s in state.fa)) { state.fa[s] = null; for (const kk of [0, 1]) { const jj = Art.pose(state.vid, kk).j, f2 = s === 'N' ? jj.foot : jj.foot2; const a2 = anchorFoot(f2, pr, 0, R.ankleH); if (a2) state.fa[s] = a2; } }
-            const c = state.fa[s]; if (c) { aF = new THREE.Vector3((ft[0] - 100) * S, c.y, sg * fzs); aF.base = c.base; aF.chair = c.chair; }
+            const c = state.fa[s]; if (c) { aF = new THREE.Vector3((ft[0] - 100) * S, c.y, sg * fS); aF.base = c.base; aF.chair = c.chair; }
           }
-          const fH = S0.clone().add(new THREE.Vector3().subVectors(V(ha, 0), V(j.sh, 0)).multiplyScalar(armS)); fH.z = sg * grip;
-          const fF = H0.clone().add(new THREE.Vector3().subVectors(V(ft, 0), V(j.hip, 0)).multiplyScalar(legS)); fF.z = sg * fzs;
+          const fH = S0.clone().add(new THREE.Vector3().subVectors(V(ha, 0), V(j.sh, 0)).multiplyScalar(armS)); fH.z = sg * gS;
+          const fF = H0.clone().add(new THREE.Vector3().subVectors(V(ft, 0), V(j.hip, 0)).multiplyScalar(legS)); fF.z = sg * fS;
           out[s] = { sg, mesh: sg0, S0, H0, aH, aF, tH: aH || fH, tF: aF || fF, freeH: fH };
         }
         return out;
@@ -638,6 +649,7 @@
           place(W.m, L.N); if (W.m2) place(W.m2, L.F);
         }
       }
+      bandSync(n => ({ hand: J.N.hand, hand2: J.F.hand, foot: out.nft, foot2: out.fft })[n]);
     }
     function centerOf() {
       const { j } = Art.pose(state.vid, 0.5); const pts = ['hip', 'sh', 'head', 'el', 'hand', 'el2', 'hand2', 'kn', 'foot', 'kn2', 'foot2'].map(k => j[k]).filter(Boolean); // joints only (not the direction vectors)
@@ -715,7 +727,7 @@
         setE(T[s + 'obl'], at(0.3, 0.02, sg * 0.135), fwd, tdir, [0.065, 0.16, 0.05]);
         // arm (elbows point back toward the hips, or down & out when hanging/pressing)
         const fz = state.vid === 'wu-jacks' ? 0.12 + 0.32 * k : SQ ? 0.2 : 0.12;
-        const Ht = V(ha, sg * grip), Ft = V(ft, sg * fz);
+        const Ht = V(ha, sg * (pr.gw ? (q => q[0] + (q[1] - q[0]) * k)(pr.gw[/^n/i.test(s) ? 0 : 1]) : grip)), Ft = V(ft, sg * (pr.fz ? (q => q[0] + (q[1] - q[0]) * k)(pr.fz[/^n/i.test(s) ? 0 : 1]) : fz));
         let pole = new THREE.Vector3(j.ep[0], -j.ep[1], 0);
         if (LAT) pole = tdir.clone().negate().add(new THREE.Vector3(0, 0, sg * 1.3));
         const [E, Hd] = ik3(S0, Ht, LEN.ua, LEN.fa, pole, PIKE.has(state.vid) ? sg * 0.35 : PUSH ? sg * 0.75 : 0);
@@ -764,6 +776,7 @@
         if (W.kind === 'feet') W.m.position.copy(V([(j.foot[0] + j.foot2[0]) / 2, Math.max(j.foot[1], j.foot2[1]) - 6], 0));
         if (W.kind === 'hand') { W.m.position.copy(J.n.hand); if (W.m2) W.m2.position.copy(J.f.hand); }
       }
+      bandSync(n => ({ hand: J.n.hand, hand2: J.f.hand, foot: V(j.foot, 0.1), foot2: V(j.foot2, -0.1) })[n]);
     }
 
     // ---- props ----
@@ -790,11 +803,23 @@
       if (pr.rail) { const [a, b, y] = pr.rail; for (const z of [-RAILW, RAILW]) { rod(new THREE.Vector3(X(a), Y(y), z), new THREE.Vector3(X(b), Y(y), z), 0.03, mats.prop); for (const x of [a + 6, b - 6]) rod(new THREE.Vector3(X(x), 0, z), new THREE.Vector3(X(x), Y(y), z), 0.035, mats.prop); } }
       if (pr.par) { const [x, y] = pr.par; for (const z of [-RAILW, RAILW]) { rod(new THREE.Vector3(X(x - 12), Y(y), z), new THREE.Vector3(X(x + 12), Y(y), z), 0.025, mats.prop); rod(new THREE.Vector3(X(x - 10), Y(y), z), new THREE.Vector3(X(x - 13), 0, z), 0.02, mats.prop); rod(new THREE.Vector3(X(x + 10), Y(y), z), new THREE.Vector3(X(x + 13), 0, z), 0.02, mats.prop); } }
       if (pr.chair) { const [a, b, y] = pr.chair, w = X(b) - X(a), cx = (X(a) + X(b)) / 2, top = Y(y); box(w, 0.08, 0.6, mats.wood, cx, top - 0.04, 0); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.06, top - 0.08, 0.06, mats.wood, cx + sx * (w / 2 - 0.05), (top - 0.08) / 2, sz * 0.25); }
+      if (pr.chairs) { const [a, b, y] = pr.chairs, w = X(b) - X(a), cx = (X(a) + X(b)) / 2, top = Y(y); for (const cz of [-0.5, 0.5]) { box(w, 0.06, 0.34, mats.wood, cx, top - 0.03, cz); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.05, top - 0.06, 0.05, mats.wood, cx + sx * (w / 2 - 0.05), (top - 0.06) / 2, cz + sz * 0.13); box(w, 0.5, 0.04, mats.wood, cx, top + 0.25, cz + Math.sign(cz) * 0.17); } }
+      if (pr.door) { const x = X(pr.door) + 0.05; for (const z of [-0.47, 0.47]) box(0.12, 2.15, 0.08, mats.wood, x, 1.075, z); box(0.12, 0.1, 1.02, mats.wood, x, 2.15, 0); }
       if (pr.wall) { const w = box(0.06, 3.4, 1.6, mats.wall, X(pr.wall) + 0.135, 1.7, 0); w.castShadow = false; }
       if (pr.wt === 'kbhand') propsGroup.userData.wt = { kind: 'kb', m: kettlebell() };
       if (pr.wt === 'feet') propsGroup.userData.wt = { kind: 'feet', m: dumbbell() };
       if (pr.wt === 'hand') { const two = Math.hypot(j.hand[0] - j.hand2[0], j.hand[1] - j.hand2[1]) < 3; propsGroup.userData.wt = { kind: 'hand', m: dumbbell(), m2: two ? dumbbell() : null }; }
+      const bandSpec = pr.band || pr.towel;
+      if (bandSpec) propsGroup.userData.band = bandSpec.map(([a, b]) => {
+        const fix = e => typeof e === 'string' ? null : new THREE.Vector3(X(e[0]), Y(e[1]), e[2] || 0);
+        for (const e of [a, b]) { const f = fix(e); if (f) { rod(new THREE.Vector3(f.x, 0, f.z), f, 0.018, mats.prop); const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), mats.prop); k.position.copy(f); propsGroup.add(k); } }
+        const m = new THREE.Mesh(pr.towel ? new THREE.BoxGeometry(0.11, 1, 0.012) : new THREE.CylinderGeometry(0.013, 0.013, 1, 8), pr.towel ? mats.towel : mats.band); propsGroup.add(m); return { a, b, fa: fix(a), fb: fix(b), m };
+      });
       if (camera) setView(api._view || 'focus');
+    }
+    function bandSync(P) { // P(name) → world point of a hand or foot
+      const B = propsGroup && propsGroup.userData.band; if (!B) return;
+      for (const s of B) { const a = s.fa || P(s.a), b = s.fb || P(s.b); if (a && b) place(s.m, a, b); }
     }
 
     function loop(now) {

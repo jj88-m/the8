@@ -722,7 +722,7 @@
     "Hold, pushing the floor away the whole time. Shaking after ~10 s is normal.",
     "Squeeze your glutes so your hips don't sag onto your lower back. Too hard? Do it on your knees."
    ],
-   "pic": 1
+   "pic": true
   },
   {
    "id": "split-hold",
@@ -739,7 +739,7 @@
     "Hold, staying low even when your legs want to rise. Wobbling? Hold a wall or chair.",
     "One leg per set; the next set is the other leg. 20–30 s per leg, 4 rounds."
    ],
-   "pic": 1
+   "pic": true
   },
   {
    "id": "door-press",
@@ -755,7 +755,8 @@
     "Don't ease in: go from nothing to an all-out push as fast as you can.",
     "Hold the all-out push for 3–5 seconds while you breathe out.",
     "Relax, rest briefly, repeat. Five pushes."
-   ]
+   ],
+   "pic": true
   },
   {
    "id": "hollow-hold",
@@ -771,7 +772,8 @@
     "Press your lower back flat into the floor.",
     "Lift your shoulders and feet just off the ground — a shallow banana.",
     "Back starts to lift? Bend your knees and bring your arms in. Breathe through your nose."
-   ]
+   ],
+   "pic": true
   },
   {
    "id": "lsit-chair",
@@ -789,7 +791,8 @@
     "Hands on the seats, arms locked, push down until your body lifts, knees pulled to your chest (tuck L-sit).",
     "Push the chairs away so your shoulders drop — shrugging loads your joints.",
     "Hips won't lift yet? Push until your weight comes off your feet — it still counts. At 20 s: one leg straight, then both (full L-sit)."
-   ]
+   ],
+   "pic": true
   },
   {
    "id": "towel-pull",
@@ -805,7 +808,8 @@
     "Grab both ends with your elbows bent at 90 degrees.",
     "Pull up as hard as you can, as fast as you can — like ripping it in half.",
     "Hold 3–5 s while breathing out, then relax. Five pulls."
-   ]
+   ],
+   "pic": true
   },
   {
    "id": "ls-stretch",
@@ -1526,7 +1530,6 @@
    "id": "wu-wrist",
    "name": "Wrist prep",
    "secs": 45,
-   "nopic": 1,
    "for": [
     "wall-hs",
     "pike",
@@ -1549,7 +1552,6 @@
    "id": "wu-hip90",
    "name": "Hip opener",
    "secs": 45,
-   "nopic": 1,
    "for": [
     "split-hold",
     "split",

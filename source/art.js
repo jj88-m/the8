@@ -131,7 +131,7 @@
     // cool-down stretches (held; the two poses differ only slightly so the figure "breathes" into the stretch)
     'cd-chest': [o(STAND, { hand: [90, 100], e: 'back' }), o(STAND, { t: -94, hand: [84, 104], e: 'back' })],
     'cd-lat': [{ hip: [80, 98], t: -12, hand: [160, 110], foot: [96, 150], foot2: [92, 150], k: 'fwd' }, { hip: [76, 100], t: -6, hand: [160, 110], foot: [96, 150], foot2: [92, 150], k: 'fwd' }],
-    'cd-quad': [o(STAND, { t: -86, hand: [150, 58], hand2: [88, 96], foot2: [86, 98] }), o(STAND, { t: -86, hand: [150, 58], hand2: [86, 94], foot2: [84, 96] })],
+    'cd-quad': [o(STAND, { t: -86, hand: [88, 96], hand2: [150, 58], foot: [86, 98], foot2: [100, 150] }), o(STAND, { t: -86, hand: [86, 94], hand2: [150, 58], foot: [84, 96], foot2: [100, 150] })],
     'cd-ham': [{ hip: [94, 92], t: -58, hand: [116, 114], foot: [124, 150], foot2: [92, 150] }, { hip: [92, 93], t: -48, hand: [119, 118], foot: [124, 150], foot2: [92, 150] }],
     'cd-hip': [{ hip: [92, 118], t: -88, hand: [96, 116], foot: [126, 150], foot2: [58, 150] }, { hip: [96, 120], t: -94, hand: [98, 118], foot: [126, 150], foot2: [58, 150] }],
     'cd-calf': [{ hip: [96, 92], t: -72, hand: [154, 70], foot: [114, 150], foot2: [62, 150] }, { hip: [100, 94], t: -68, hand: [154, 70], foot: [116, 150], foot2: [62, 150] }],
@@ -155,14 +155,23 @@
     'cx-lunge': [o(STAND, { hand: [103, 98] }), { hip: [94, 122], t: -88, hand: [97, 128], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
     'cx-row': [{ hip: [84, 94], t: -22, hand: [126, 130], foot: [100, 150], foot2: [96, 150] }, { hip: [84, 94], t: -22, hand: [106, 104], foot: [100, 150], foot2: [96, 150], e: 'up' }],
     'cx-twist': [o(STAND, { hand: [146, 70] }), o(STAND, { hand: [114, 72], hand2: [104, 72] })],
+    // review 23 Dec: poses for moves that had none
+    'pushup-hold': [pushBot, o(pushBot, {})],
+    'split-hold': [{ hip: [94, 122], t: -88, hand: [96, 126], foot: [120, 150], foot2: [64, 148], k2: 'down' }, { hip: [94, 121], t: -88, hand: [96, 125], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
+    'door-press': [{ hip: [96, 92], t: -84, hand: [140, 62], foot: [108, 150], foot2: [80, 150] }, { hip: [98, 92], t: -80, hand: [140, 62], foot: [108, 150], foot2: [78, 150] }],
+    'towel-pull': [{ hip: [94, 98], t: -80, hand: [124, 84], foot: [104, 150], foot2: [100, 150] }, { hip: [94, 97], t: -82, hand: [124, 82], foot: [104, 150], foot2: [100, 150] }],
+    'hollow-hold': [{ hip: [90, 142], t: -172, hand: [-2, 128], foot: [150, 136], head: 0 }, { hip: [90, 142], t: -173, hand: [-2, 127], foot: [150, 135], head: 0 }],
+    'lsit-chair': [{ hip: [95, 106], t: -93, hand: [94, 112], foot: [116, 117] }, { hip: [95, 104], t: -96, hand: [94, 112], foot: [154, 108] }],
+    'wu-wrist': [{ hip: [82, 110], t: -10, hand: [124, 150], foot: [52, 148], foot2: [52, 148] }, { hip: [94, 108], t: -10, hand: [124, 150], foot: [56, 148], foot2: [56, 148] }],
+    'wu-hip90': [{ hip: [92, 118], t: -88, hand: [96, 116], foot: [126, 150], foot2: [58, 150] }, { hip: [100, 121], t: -92, hand: [104, 118], foot: [126, 150], foot2: [58, 150] }],
     // Hemsworth vacation routine (bands + kettlebell)
     'hv-curl': [o(STAND, { hand: [106, 95] }), o(STAND, { hand: [118, 55] })],
-    'hv-revfly': [o(STAND, { hand: [148, 48] }), o(STAND, { hand: [106, 48], hand2: [94, 48] })],
+    'hv-revfly': [o(STAND, { hand: [148, 48] }), o(STAND, { hand: [104, 48] })],
     'hv-sidebend': [o(STAND, { hand: [101, 96] }), o(STAND, { t: -84, hand: [106, 104] })],
     'hv-farmer': [{ hip: [100, 90], t: -89, hand: [101, 96], foot: [116, 150], foot2: [84, 150] }, { hip: [102, 90], t: -89, hand: [103, 96], foot: [88, 150], foot2: [118, 150] }],
     'hv-kickback': [o(STAND, { hand: [130, 70] }), o(STAND, { t: -84, hand: [132, 72], foot: [52, 124] })],
-    'hv-abduct': [o(STAND, { hand: [130, 70] }), o(STAND, { hand: [130, 70], foot: [106, 148] })],
-    'hv-chestfly': [o(STAND, { hand: [104, 50] }), o(STAND, { hand: [148, 52] })],
+    'hv-abduct': [o(STAND, { hand: [104, 94], hand2: [100, 54] }), o(STAND, { hand: [104, 94], hand2: [100, 54], foot: [100, 140] })],
+    'hv-chestfly': [o(STAND, { hand: [104, 50], hand2: [101, 96] }), o(STAND, { hand: [146, 52], hand2: [101, 96] })],
     'hv-pallof': [o(STAND, { hand: [112, 66] }), o(STAND, { hand: [148, 64] })],
     'hv-row': [o(STAND, { hand: [148, 60] }), o(STAND, { hand: [104, 74] })],
     'hv-punch': [o(STAND, { hand: [112, 58] }), o(STAND, { hand: [152, 52], hand2: [112, 58] })],
@@ -172,7 +181,7 @@
     'hv-vup': [{ hip: [90, 145], t: 180, hand: [-2, 141], foot: [150, 146], head: 0 }, { hip: [90, 146], t: -124, hand: [118, 98], foot: [126, 100] }],
     'hv-hyper': [{ hip: [80, 144], t: 0, hand: [86, 146], foot: [20, 148] }, { hip: [80, 144], t: -14, hand: [90, 140], foot: [20, 147] }],
     'hv-extrot': [{ hip: [80, 144], t: 0, hand: [128, 136], foot: [20, 148] }, { hip: [80, 144], t: -16, hand: [118, 116], hand2: [130, 136], foot: [20, 147] }],
-    'hv-deadbug': [{ hip: [90, 144], t: 180, hand: [48, 96], foot: [116, 116], head: 0 }, { hip: [90, 144], t: 180, hand: [58, 98], hand2: [48, 96], foot: [148, 136], foot2: [116, 116], head: 0 }],
+    'hv-deadbug': [{ hip: [90, 144], t: 180, hand: [48, 96], foot: [116, 116], head: 0 }, { hip: [90, 144], t: 180, hand: [88, 106], hand2: [48, 96], foot: [148, 136], foot2: [116, 116], head: 2 }],
   };
 
   const PROPS = {
@@ -188,7 +197,14 @@
     'ls-floatback': { par: [128, 134] }, 'ls-fold': { par: [98, 134] }, 'ls-slraise': { par: [93, 134] }, 'ls-hiplift': { par: [94, 134] },
     'lsit-tuck': { par: [94, 134] }, 'lsit-one': { par: [94, 134] }, 'lsit-full': { par: [94, 134] },
     'cx-curl': { wt: 'hand' }, 'cx-press': { wt: 'hand' }, 'cx-tri': { wt: 'kbhand' }, 'cx-squat': { wt: 'hand' }, 'cx-lunge': { wt: 'hand' }, 'cx-row': { wt: 'hand' }, 'cx-twist': { wt: 'kbhand' },
-    'hv-curl': { wt: 'hand' },
+    'door-press': { door: 146 }, 'towel-pull': { towel: [['foot', 'hand'], ['foot2', 'hand2']] }, 'lsit-chair': { chairs: [70, 118, 112], gw: [[0.42, 0.42], [0.42, 0.42]] },
+    'hv-kickback': { band: [['foot', 'foot2']], wall: 140 }, 'hv-abduct': { band: [['foot', 'foot2']], fz: [[0.12, 0.5], [0.1, 0.1]], gw: [[0.2, 0.2], [0.75, 0.75]] },
+    'hv-punch': { band: [[[40, 56, 0.25], 'hand']] },
+    'hv-row': { band: [[[196, 60, 0.18], 'hand']] },
+    'hv-pallof': { band: [[[100, 64, 1.3], 'hand'], [[100, 64, 1.3], 'hand2']] },
+    'hv-chestfly': { band: [[[52, 50, 0.85], 'hand']], gw: [[0.78, 0.12], [0.24, 0.24]] },
+    'hv-revfly': { band: [['hand', 'hand2']], gw: [[0.2, 0.78], [0.2, 0.78]] },
+    'hv-curl': { wt: 'hand', band: [['foot', 'hand'], ['foot2', 'hand2']] },
     'hv-sidebend': { wt: 'kbhand' },
     'hv-farmer': { wt: 'kbhand' },
     'hv-hkpress': { wt: 'kbhand' },
@@ -200,7 +216,7 @@
   const line = (a, b, c, w) => `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
   const poly = (pts, c, w) => `<polyline points="${pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 
-  function propsSvg(pr) {
+  function propsSvg(pr, j) {
     let s = '';
     const P = 'var(--prop)';
     if (pr.bar) { const [a, b, y] = pr.bar; s += line([a, y], [b, y], P, 5) + line([a, y], [a, 150], P, 3) + line([b, y], [b, 150], P, 3); }
@@ -208,6 +224,10 @@
     if (pr.chair) { const [a, b, y] = pr.chair; s += `<rect x="${a}" y="${y}" width="${b - a}" height="6" rx="2" fill="${P}"/>` + line([a + 4, y], [a + 4, 150], P, 3) + line([b - 4, y], [b - 4, 150], P, 3); }
     if (pr.par) { const [x, y] = pr.par; s += line([x - 12, y], [x + 12, y], P, 4) + line([x - 9, y], [x - 12, 150], P, 3) + line([x + 9, y], [x + 12, 150], P, 3); }
     if (pr.wall) s += `<rect x="${pr.wall}" y="-14" width="10" height="164" fill="${P}" opacity=".55"/>`;
+    if (pr.door) s += `<rect x="${pr.door}" y="-6" width="5" height="156" fill="${P}" opacity=".8"/><rect x="${pr.door - 30}" y="-10" width="35" height="5" fill="${P}" opacity=".8"/>`;
+    if (pr.towel) for (const [a, b] of pr.towel) { const A = j[a], B = j[b]; if (A && B) s += line(A, B, '#e8dcc4', 4); }
+    if (pr.chairs) { const [a, b, y] = pr.chairs; s += line([a, y], [b, y], P, 4) + line([a + 3, y], [a + 3, 150], P, 3) + line([b - 3, y], [b - 3, 150], P, 3); }
+    if (pr.band) for (const [a, b] of pr.band) { const pt = e => typeof e === 'string' ? j[e] : [e[0], e[1]]; const A = pt(a), B = pt(b); if (A && B) s += line(A, B, '#2bb673', 2.5); if (typeof a !== 'string') s += line([a[0], a[1]], [a[0], 150], P, 2.5); }
     return s;
   }
   function weightSvg(kind, j) {
@@ -253,7 +273,7 @@
   function svgInner(id, k) {
     const [A, B] = joints(id); const pr = PROPS[id] || {};
     const j = lerpJ(A, B, k); if (SWING.has(id)) straighten(j);
-    return `<line x1="0" y1="152" x2="220" y2="152" stroke="var(--prop)" stroke-width="3" opacity=".6"/>` + propsSvg(pr) + figure(j, pr);
+    return `<line x1="0" y1="152" x2="220" y2="152" stroke="var(--prop)" stroke-width="3" opacity=".6"/>` + propsSvg(pr, j) + figure(j, pr);
   }
   // public: static svg (k = 0..1), or animated holder
   const easeK = ph => { let k = ph < .5 ? ph * 2 : 2 - ph * 2; k = Math.min(1, Math.max(0, (k - .12) / .76)); return k * k * (3 - 2 * k); };
