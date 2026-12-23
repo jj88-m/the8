@@ -1149,6 +1149,340 @@
    "load": true,
    "skill": "complex",
    "pic": true
+  },
+  {
+   "id": "hv-curl",
+   "name": "Biceps curl (kettlebell + band)",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell",
+    "band"
+   ],
+   "load": true,
+   "cue": "Stand on the band and hold it together with the kettlebell handle. Elbows pinned to your sides, curl up, squeeze, lower slowly.",
+   "steps": [
+    "Stand on the middle of the band; hold its ends with the kettlebell handle.",
+    "Elbows pinned to your sides.",
+    "Curl up to your shoulders and squeeze.",
+    "Lower slowly. The band pulls hardest at the top."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-revfly",
+   "name": "Band reverse flyes",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "band"
+   ],
+   "cue": "Hold the band in front at shoulder height, arms long. Pull it apart until your arms are out to the sides, squeeze your upper back, return slowly.",
+   "steps": [
+    "Hold the band in front of you at shoulder height, arms almost straight.",
+    "Shoulders down, chest proud.",
+    "Pull the band apart until your arms are out to the sides.",
+    "Squeeze your shoulder blades, then return slowly."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-sidebend",
+   "name": "Kettlebell side bends",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "perSide": true,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "cue": "Kettlebell in one hand, feet hip-width. Slide it down the side of your leg, bending straight sideways, then pull back up with your waist.",
+   "steps": [
+    "Hold the kettlebell in one hand at your side, feet hip-width.",
+    "Bend straight sideways, sliding the weight down your leg.",
+    "No twisting and no leaning forward.",
+    "Pull back up with the opposite waist. Switch sides after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-farmer",
+   "name": "Single-arm farmer’s walk",
+   "type": "time",
+   "min": 25,
+   "max": 35,
+   "perSide": true,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "cue": "Heavy kettlebell in one hand. Stand tall, shoulders level, and walk about thirty to forty metres. Switch hands and walk back.",
+   "steps": [
+    "Pick up a heavy kettlebell in one hand.",
+    "Stand tall: shoulders level, no leaning toward the weight.",
+    "Walk with short, steady steps (about 30–40 m, ~30 s).",
+    "Switch hands and walk back."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-kickback",
+   "name": "Banded glute kickbacks",
+   "type": "reps",
+   "min": 12,
+   "max": 12,
+   "perSide": true,
+   "equip": [
+    "band"
+   ],
+   "cue": "Band around your ankles, hands on a wall or chair. Squeeze your glute and kick one straight leg back, without arching your lower back.",
+   "steps": [
+    "Loop the band around your ankles. Hold a wall or chair.",
+    "Brace your stomach so your back stays flat.",
+    "Kick one straight leg back by squeezing the glute.",
+    "Pause, return slowly. Switch legs after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-abduct",
+   "name": "Banded hip abductions",
+   "type": "reps",
+   "min": 12,
+   "max": 12,
+   "perSide": true,
+   "equip": [
+    "band"
+   ],
+   "cue": "Band around your ankles, standing tall with a hand on a wall. Lift one straight leg out to the side, toes forward, then lower slowly.",
+   "steps": [
+    "Loop the band around your ankles. Hold a wall for balance.",
+    "Stand tall on one leg, slight bend in the knee.",
+    "Lift the other straight leg out to the side, toes pointing forward.",
+    "Lower slowly. Switch legs after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-chestfly",
+   "name": "Single-arm banded chest fly",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "perSide": true,
+   "equip": [
+    "band"
+   ],
+   "cue": "Anchor the band at chest height behind you. With a soft elbow, sweep your arm across in front of your chest, squeeze, and return slowly.",
+   "steps": [
+    "Anchor the band at chest height beside or behind you.",
+    "Arm out to the side, elbow slightly bent.",
+    "Sweep the arm forward and across your chest.",
+    "Squeeze your chest, return slowly. Switch arms after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-pallof",
+   "name": "Pallof press with circles",
+   "type": "reps",
+   "min": 6,
+   "max": 6,
+   "perSide": true,
+   "equip": [
+    "band"
+   ],
+   "cue": "Band anchored at your side. Press it straight out from your chest, draw a slow circle, and don’t let it pull you round. Bring it back in.",
+   "steps": [
+    "Anchor the band at chest height, standing side-on to it.",
+    "Hold it at your chest with both hands, feet wide, knees soft.",
+    "Press straight out and draw a slow circle with your hands.",
+    "Resist the twist. Bring it back. Switch sides after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-row",
+   "name": "Single-arm banded row",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "perSide": true,
+   "equip": [
+    "band"
+   ],
+   "cue": "Band anchored in front of you. Pull it to your ribs, elbow close, and squeeze your shoulder blade back. Return slowly.",
+   "steps": [
+    "Anchor the band at chest height in front of you.",
+    "Stand tall, arm reaching forward.",
+    "Pull the band to your ribs, elbow close to your body.",
+    "Squeeze the shoulder blade, return slowly. Switch arms after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-punch",
+   "name": "Rotational banded punches",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "perSide": true,
+   "equip": [
+    "band"
+   ],
+   "cue": "Band anchored behind you. Turn from your hips and punch forward across your body, then control the band back to your chest.",
+   "steps": [
+    "Anchor the band behind you at chest height; hold it at your chest.",
+    "Feet wide, knees soft.",
+    "Rotate from your hips and punch forward and across.",
+    "Control it back. Switch sides after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-hkpress",
+   "name": "Half-kneeling kettlebell press",
+   "type": "reps",
+   "min": 8,
+   "max": 10,
+   "perSide": true,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "cue": "Kneel on one knee, the kettlebell at the shoulder on the same side as the down knee. Squeeze that glute and press straight up. Lower to the shoulder.",
+   "steps": [
+    "Half-kneel: one knee down, the other foot in front.",
+    "Kettlebell at the shoulder on the same side as the down knee.",
+    "Squeeze the glute of the down leg and brace.",
+    "Press straight up, lower to the shoulder. Switch sides after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-chop",
+   "name": "Kettlebell woodchoppers",
+   "type": "reps",
+   "min": 8,
+   "max": 10,
+   "perSide": true,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "cue": "Hold the kettlebell with both hands above one shoulder. Chop it down and across to the opposite knee, turning your hips. Then lift it back up.",
+   "steps": [
+    "Hold the kettlebell with both hands above one shoulder.",
+    "Pivot your back foot and turn your hips.",
+    "Chop down and across to the outside of the opposite knee.",
+    "Rise back up the same path. Switch sides after the set."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-pushclimb",
+   "name": "Push-ups with mountain climbers",
+   "type": "reps",
+   "min": 20,
+   "max": 20,
+   "equip": [],
+   "cue": "One push-up, then one knee drive each side, and repeat. Body in a straight line, hips level. Twenty reps in total.",
+   "steps": [
+    "Start in a high plank, hands under your shoulders.",
+    "Do one push-up with your body in a straight line.",
+    "Drive one knee to your chest, then the other.",
+    "That is one rep. Twenty in total."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-vup",
+   "name": "Kettlebell V-ups (jackknives)",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "equip": [
+    "dumbbell"
+   ],
+   "load": true,
+   "cue": "Lie flat with a light kettlebell overhead. Lift your legs and chest together and reach the weight to your feet. Lower slowly.",
+   "steps": [
+    "Lie on your back, legs straight, a light kettlebell held overhead.",
+    "Brace your stomach so your lower back presses down.",
+    "Lift legs and chest together; reach the weight toward your feet.",
+    "Lower slowly, without crashing down."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-hyper",
+   "name": "Back hyperextensions (floor)",
+   "type": "reps",
+   "min": 12,
+   "max": 12,
+   "equip": [],
+   "cue": "Lie face down, hands by your sides. Squeeze your glutes and lift your chest a little off the floor, eyes down. Lower slowly.",
+   "steps": [
+    "Lie face down, legs straight, hands by your sides.",
+    "Squeeze your glutes; keep your neck long, eyes on the floor.",
+    "Lift your chest a few centimetres off the floor.",
+    "Pause, then lower slowly."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-extrot",
+   "name": "Back extension with rotation",
+   "type": "reps",
+   "min": 8,
+   "max": 8,
+   "perSide": true,
+   "equip": [],
+   "cue": "Lie face down, fingertips by your ears. Lift your chest and turn to open one elbow toward the ceiling. Lower, then turn to the other side.",
+   "steps": [
+    "Lie face down, fingertips lightly by your ears.",
+    "Lift your chest off the floor.",
+    "Rotate to open one elbow toward the ceiling.",
+    "Lower and repeat to the other side."
+   ],
+   "skill": "hv",
+   "pic": true
+  },
+  {
+   "id": "hv-deadbug",
+   "name": "Cross-body dead bug with punch",
+   "type": "reps",
+   "min": 10,
+   "max": 10,
+   "perSide": true,
+   "equip": [],
+   "cue": "Lie on your back, knees up at ninety degrees, arms to the ceiling. Punch one arm across your body as the opposite leg straightens. Back stays flat.",
+   "steps": [
+    "Lie on your back, knees and hips at 90°, arms up to the ceiling.",
+    "Press your lower back into the floor.",
+    "Punch one arm across your body as the opposite leg straightens.",
+    "Return and switch. Back stays flat the whole time."
+   ],
+   "skill": "hv",
+   "pic": true
   }
  ],
  "warmup": [

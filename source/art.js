@@ -155,6 +155,24 @@
     'cx-lunge': [o(STAND, { hand: [103, 98] }), { hip: [94, 122], t: -88, hand: [97, 128], foot: [120, 150], foot2: [64, 148], k2: 'down' }],
     'cx-row': [{ hip: [84, 94], t: -22, hand: [126, 130], foot: [100, 150], foot2: [96, 150] }, { hip: [84, 94], t: -22, hand: [106, 104], foot: [100, 150], foot2: [96, 150], e: 'up' }],
     'cx-twist': [o(STAND, { hand: [146, 70] }), o(STAND, { hand: [114, 72], hand2: [104, 72] })],
+    // Hemsworth vacation routine (bands + kettlebell)
+    'hv-curl': [o(STAND, { hand: [106, 95] }), o(STAND, { hand: [118, 55] })],
+    'hv-revfly': [o(STAND, { hand: [148, 48] }), o(STAND, { hand: [106, 48], hand2: [94, 48] })],
+    'hv-sidebend': [o(STAND, { hand: [101, 96] }), o(STAND, { t: -84, hand: [106, 104] })],
+    'hv-farmer': [{ hip: [100, 90], t: -89, hand: [101, 96], foot: [116, 150], foot2: [84, 150] }, { hip: [102, 90], t: -89, hand: [103, 96], foot: [88, 150], foot2: [118, 150] }],
+    'hv-kickback': [o(STAND, { hand: [130, 70] }), o(STAND, { t: -84, hand: [132, 72], foot: [52, 124] })],
+    'hv-abduct': [o(STAND, { hand: [130, 70] }), o(STAND, { hand: [130, 70], foot: [106, 148] })],
+    'hv-chestfly': [o(STAND, { hand: [104, 50] }), o(STAND, { hand: [148, 52] })],
+    'hv-pallof': [o(STAND, { hand: [112, 66] }), o(STAND, { hand: [148, 64] })],
+    'hv-row': [o(STAND, { hand: [148, 60] }), o(STAND, { hand: [104, 74] })],
+    'hv-punch': [o(STAND, { hand: [112, 58] }), o(STAND, { hand: [152, 52], hand2: [112, 58] })],
+    'hv-hkpress': [{ hip: [100, 108], t: -90, hand: [104, 66], foot: [128, 150], foot2: [72, 147], ep: 'down', k2: 'down' }, { hip: [100, 108], t: -90, hand: [101, 16], foot: [128, 150], foot2: [72, 147], k2: 'down' }],
+    'hv-chop': [o(STAND, { hand: [130, 16] }), { hip: [94, 106], t: -66, hand: [124, 126], foot: [110, 150], foot2: [92, 150] }],
+    'hv-pushclimb': [o(plank([40, 150], [132, 98]), { hand: [134, 150], foot: [40, 150] }), o(plank([40, 150], [132, 98]), { hand: [134, 150], foot: [104, 140], foot2: [40, 150] })],
+    'hv-vup': [{ hip: [90, 145], t: 180, hand: [-2, 141], foot: [150, 146], head: 0 }, { hip: [90, 146], t: -124, hand: [118, 98], foot: [126, 100] }],
+    'hv-hyper': [{ hip: [80, 144], t: 0, hand: [86, 146], foot: [20, 148] }, { hip: [80, 144], t: -14, hand: [90, 140], foot: [20, 147] }],
+    'hv-extrot': [{ hip: [80, 144], t: 0, hand: [128, 136], foot: [20, 148] }, { hip: [80, 144], t: -16, hand: [118, 116], hand2: [130, 136], foot: [20, 147] }],
+    'hv-deadbug': [{ hip: [90, 144], t: 180, hand: [48, 96], foot: [116, 116], head: 0 }, { hip: [90, 144], t: 180, hand: [58, 98], hand2: [48, 96], foot: [148, 136], foot2: [116, 116], head: 0 }],
   };
 
   const PROPS = {
@@ -170,6 +188,12 @@
     'ls-floatback': { par: [128, 134] }, 'ls-fold': { par: [98, 134] }, 'ls-slraise': { par: [93, 134] }, 'ls-hiplift': { par: [94, 134] },
     'lsit-tuck': { par: [94, 134] }, 'lsit-one': { par: [94, 134] }, 'lsit-full': { par: [94, 134] },
     'cx-curl': { wt: 'hand' }, 'cx-press': { wt: 'hand' }, 'cx-tri': { wt: 'kbhand' }, 'cx-squat': { wt: 'hand' }, 'cx-lunge': { wt: 'hand' }, 'cx-row': { wt: 'hand' }, 'cx-twist': { wt: 'kbhand' },
+    'hv-curl': { wt: 'hand' },
+    'hv-sidebend': { wt: 'kbhand' },
+    'hv-farmer': { wt: 'kbhand' },
+    'hv-hkpress': { wt: 'kbhand' },
+    'hv-chop': { wt: 'kbhand' },
+    'hv-vup': { wt: 'kbhand' },
   };
 
   const f = n => n.toFixed(1);

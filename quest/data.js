@@ -155,6 +155,8 @@ window.GAME = (() => {
     Q('body', 'b13', 'DOING L-SIT — full L-sit for 10 seconds', { due: '2027-04', d: 'Both legs straight and level, on the parallettes, held 10 s — logged in The 8.', auto: 'the8:hold:lsit-full:10', reward: { STR: 250, AGI: 60, CHA: 40 }, title: 'L-Sit Master' }),
     Q('body', 'b14', 'Dumbbell complex — 8 sessions', { d: 'Run the 7-move dumbbell complex in The 8 eight times (10 reps each move, back to back).', auto: 'the8:routine:rcx:8', reward: { STR: 70, VIT: 40 } }),
     Q('body', 'b15', 'The full complex — 10 rounds in one session', { d: 'All 7 moves × 10 reps, 10 rounds, like the reel. Raise the routine to 10 rounds in The 8 when you are ready.', auto: 'the8:sets:cx-twist:10', reward: { STR: 160, VIT: 80, CHA: 30 }, title: 'Complex Crusher' }),
+    Q('body', 'b16', 'Hemsworth vacation routine — 6 sessions', { d: 'Run the 17-move bands & kettlebell routine in The 8 six times, minimal rest between moves.', auto: 'the8:routine:rhv:6', reward: { STR: 60, AGI: 40, VIT: 30 } }),
+    Q('body', 'b17', 'Thor’s full vacation — 3 rounds in one session', { d: 'All 17 moves, three rounds back to back. Raise the routine to 3 rounds in The 8 when you are ready.', auto: 'the8:sets:hv-deadbug:3', reward: { STR: 120, AGI: 60, VIT: 50 }, title: 'God of Thunder' }),
     Q('body', 'b9', 'Waist under half your height', { auto: 'body:wh:0.5', reward: { CHA: 120, VIT: 60 } }),
     // ===== Surgeon’s Hands =====
     Q('hands', 'h1', 'Set up the training ground', { steps: ['Suture pad + needle holders + forceps ready', 'Lap box set up with camera/phone', 'Pegs, rubber bands and a glove for cutting drills'], reward: { DEX: 30 } }),
