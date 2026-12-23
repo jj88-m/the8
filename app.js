@@ -439,14 +439,71 @@ function progressPoints(v) {
   return historyFor(v.id).map(h => ({ x: h.t, y: v.load ? Math.max(...h.sets.map(st => st.w || 0)) : Math.max(...h.sets.map(st => setVal(v, st))) }));
 }
 
+// ---- full exercise catalogue in the Guide ----
+const CAT_GROUPS = [
+  ['iso', 'Isometric holds', v => v.iso],
+  ['lsit', 'L-sit Path', v => v.skill === 'lsit'],
+  ['complex', 'Dumbbell complex', v => v.skill === 'complex'],
+  ['hv', 'Bands & kettlebell (Hemsworth)', v => v.skill === 'hv'],
+];
+function anyEx(id) { return VAR[id] || (EX.warmup || []).find(x => x.id === id) || (EX.cooldown || []).find(x => x.id === id) || (EX.orset || []).find(x => x.id === id) || null; }
+function exTarget(v) {
+  if (v.secs) return v.secs + ' s';
+  const r = v.min === v.max ? v.max : v.min + '–' + v.max;
+  return (v.type === 'time' ? r + ' s' : r + ' reps') + (v.perSide ? ' each side' : '');
+}
+function catRow(v, sub) {
+  return `<button class="opt catrow" data-act="go" data-h="guide-v~${v.id}" data-name="${esc((v.name + ' ' + (sub || '') + ' ' + (v.equip || []).map(e => EQUIP[e] || e).join(' ') + ' ' + (v.skill === 'lsit' ? 'l-sit' : '')).toLowerCase())}"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(v.name)}</b><p class="tiny muted">${esc(sub ? sub + ' · ' : '')}${exTarget(v)}</p></div></button>`;
+}
+function catSection(key, title, rows, open) {
+  return `<details class="card catgrp" data-k="${key}" ${open ? 'open' : ''}><summary><b>${esc(title)}</b> <span class="chip">${rows.length}</span></summary>${rows.join('')}</details>`;
+}
+function exCatalogue() {
+  const secs = [];
+  secs.push(catSection('the8', 'The 8 — every version', EX.slots.map(s => `<p class="tiny muted" style="margin:10px 0 2px">${esc(s.name)}</p>` + ladder(s.id).map(v => catRow(v, 'L' + v.level)).join(''))));
+  CAT_GROUPS.forEach(([k, t, f]) => secs.push(catSection(k, t, EX.variants.filter(f).map(v => catRow(v)))));
+  secs.push(catSection('wu', 'Warm-up', (EX.warmup || []).map(v => catRow(v))));
+  secs.push(catSection('cd', 'Cool-down stretches', (EX.cooldown || []).map(v => catRow(v))));
+  secs.push(catSection('or', 'After a long case', (EX.orset || []).map(v => catRow(v))));
+  const n = EX.variants.length + (EX.warmup || []).length + (EX.cooldown || []).length + (EX.orset || []).length;
+  return `<h3 style="margin:22px 0 8px">All exercises <span class="chip">${n}</span></h3>
+  <input class="catsearch" type="search" placeholder="Search exercises (e.g. L-sit, band, squat)" oninput="guideFilter(this.value)" aria-label="Search exercises">
+  <div id="catalogue">${secs.join('')}</div><p class="tiny muted" id="catnone" hidden>No exercise matches.</p>`;
+}
+window.guideFilter = q => {
+  q = q.trim().toLowerCase(); let any = 0;
+  document.querySelectorAll('#catalogue .catgrp').forEach(d => {
+    let n = 0; d.querySelectorAll('.catrow').forEach(b => { const on = !q || b.dataset.name.includes(q); b.hidden = !on; n += on; });
+    d.querySelectorAll('p.tiny').forEach(p => { let nx = p.nextElementSibling, vis = false; while (nx && nx.classList.contains('catrow')) { vis = vis || !nx.hidden; nx = nx.nextElementSibling; } p.hidden = !vis; });
+    d.hidden = !n; if (q) d.open = true; any += n;
+  });
+  const none = document.getElementById('catnone'); if (none) none.hidden = !!any;
+};
+function vGuideVar(id) {
+  const v = anyEx(id); if (!v) return vGuide('');
+  if (v.slot && SLOT[v.slot]) { UI.guideVar[v.slot] = v.id; return vGuideSlot(v.slot); }
+  const grp = v.iso ? 'Isometric hold' : v.skill === 'lsit' ? 'L-sit Path' : v.skill === 'complex' ? 'Dumbbell complex' : v.skill === 'hv' ? 'Bands & kettlebell' : id.startsWith('wu-') ? 'Warm-up' : id.startsWith('cd-') ? 'Cool-down' : id.startsWith('or-') ? 'After a long case' : 'Exercise';
+  const mus = (window.Art3D && Art3D.musclesOf) ? Art3D.musclesOf(id) : null;
+  const inR = S.routines.filter(r => r.items.some(i => i.ref === 'ex:' + id || i.ref === 'id:' + id)).map(r => r.name);
+  return `<div class="top"><button class="btn sm ghost" data-act="go" data-h="guide">‹ Guide</button><span class="chip">${esc(grp)}</span></div>
+  <h1>${esc(v.name)}</h1>
+  <div class="row wrap" style="margin:10px 0"><span class="chip">${exTarget(v)}</span>${v.load ? '<span class="chip">Weighted</span>' : ''}${(v.equip || []).map(e => `<span class="chip">${esc(EQUIP[e] || e)}</span>`).join('')}</div>
+  ${stage3d(id)}
+  <section class="card"><div class="row wrap"><button class="btn sm" data-act="playcue" data-v="${id}">▶ Hear the cue</button></div>
+  ${v.steps ? `<ol class="steps">${v.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : `<p class="small" style="margin-top:8px">${esc(v.cue || '')}</p>`}
+  ${v.steps && v.cue ? `<p class="small muted" style="margin-top:8px">${esc(v.cue)}</p>` : ''}</section>
+  ${inR.length ? `<p class="small muted" style="margin-top:8px">In your routines: ${inR.map(esc).join(' · ')}</p>` : ''}`;
+}
 function vGuide(slot) {
+  if (slot && slot.startsWith('v~')) return vGuideVar(slot.slice(2));
   if (slot && SLOT[slot]) return vGuideSlot(slot);
   let html = `<div class="top"><div><h1>Exercise guide</h1><p class="muted small" style="margin-top:4px">The only 8 movements you need, each with a ladder from easiest to hardest.</p></div></div>
   <div class="card row between"><div><b>Max-rep test</b><p class="small muted">${S.testedAt ? 'Last taken ' + fmtDate(S.testedAt) + '. Retest every 6–8 weeks.' : 'Find your starting level for all 8 moves.'}</p></div><button class="btn sm pri" data-act="starttest">${S.testedAt ? 'Retest' : 'Start'}</button></div>`;
-  html += `<p class="grp-title">Isometric holds</p><section class="card"><p class="small muted">Holding still builds strength too. Long holds: make the last 5 seconds a real fight (about 7/10). Short overcoming pushes and pulls: 10/10, reached as fast as you can, 3–5 s. Keep breathing, and hold the hard part of the move, not the easy top. Find your level with a push-up hold, counting only the seconds your body stays straight: under 15 s → easier versions · 15–30 s → run the plan · 30–60 s → add a backpack or put your feet up · over 60 s → ready for full L-sit and wall handstand. Plan: Holds A Mon & Fri, Holds B Wed (about 15 min each, on top of normal training); the 5-minute version beats skipping. Give it 12 weeks; retest every 4. Stop if a joint hurts (not just burns). If your blood pressure is already high, check with a doctor first: hard holds raise it while you hold.</p>${EX.variants.filter(v => v.iso).map(v => `<div class="exrow" style="margin-top:10px"><div class="thumb">${art(v.id)}</div><div><b>${esc(v.name)}</b><p class="tiny muted">${v.min}–${v.max} s · ${esc(v.cue)}</p></div></div>`).join('')}</section>`;
+  html += `<p class="grp-title">Isometric holds</p><section class="card"><p class="small muted">Holding still builds strength too. Long holds: make the last 5 seconds a real fight (about 7/10). Short overcoming pushes and pulls: 10/10, reached as fast as you can, 3–5 s. Keep breathing, and hold the hard part of the move, not the easy top. Find your level with a push-up hold, counting only the seconds your body stays straight: under 15 s → easier versions · 15–30 s → run the plan · 30–60 s → add a backpack or put your feet up · over 60 s → ready for full L-sit and wall handstand. Plan: Holds A Mon & Fri, Holds B Wed (about 15 min each, on top of normal training); the 5-minute version beats skipping. Give it 12 weeks; retest every 4. Stop if a joint hurts (not just burns). If your blood pressure is already high, check with a doctor first: hard holds raise it while you hold.</p></section>`;
   GROUPS.forEach(g => {
     html += `<p class="grp-title">${esc(g)}</p>` + EX.slots.filter(s => s.group === g).map(s => { const v = VAR[S.levels[s.id]]; return `<button class="card list-btn" style="display:block;width:100%" data-act="go" data-h="guide-${s.id}"><div class="row"><div class="thumb">${art(v.id)}</div><div class="grow"><b>${esc(s.name)}</b><p class="small muted">${esc(s.muscles)}</p></div><span class="chip">L${v.level}</span></div></button>`; }).join('');
   });
+  html += exCatalogue();
   return html;
 }
 function vGuideSlot(slot) {
