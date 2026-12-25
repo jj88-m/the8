@@ -526,7 +526,7 @@ function render() {
   document.documentElement.style.setProperty('--hue', P.hue);
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   const v = $('#view');
-  v.innerHTML = ({ hero: viewHero, quests: viewQuests, train: viewTrain, work: viewWork, party: viewParty, more: viewMore, worship: viewWorship })[TAB]();
+  v.innerHTML = ({ hero: viewHero, quests: viewQuests, train: viewTrain, work: viewWork, party: viewParty, more: viewMore, worship: viewWorship, compass: viewCompass })[TAB]();
   if (TAB === 'worship') dvWatch();
   bindView();
   if (WK.map) { try { WK.map.remove(); } catch (e) { } WK.map = null; WK.layers = []; }
@@ -742,6 +742,7 @@ function suggestions(sv) {
   out.unshift({ n: 'Morning devotion: verse, reflection, prayer', why: 'The Morning Altar · WIS', stat: 'WIS', xp: 6, act: 'worship', data: '', done: dvDone() });
   { const fm = weekFam(), g = hearthGoal(); out.push({ n: `Family time this week (${Math.round(fm / 6) / 10}/${g / 60} h)`, why: 'Hearth · CHA + WIS · confirmed by your spouse', stat: 'CHA', xp: 15, act: 'tab', data: 'data-tab="train"', done: fm >= g }); }
   out.push({ n: 'Journal: one line about today', why: 'WIS', stat: 'WIS', xp: 8, act: 'journal', done: did('journal') });
+  if (P.compass && P.compass.rev && P.compass.rev.length && !cpReviewDue()) out.push({ n: '90-day Compass review', why: 'Five questions · WIS', stat: 'WIS', xp: 25, act: 'tab', data: 'data-tab="compass"', done: false });
   return out;
 }
 function feed(n) {
@@ -1077,6 +1078,52 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- PARTY ---------- */
+// ---- Compass: how I reach my goals ----
+const fmtD = t => new Date(t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+function cpState() { P.compass = P.compass || { proj: {}, fin: [], park: [], rev: [] }; return P.compass; }
+function cpJJ() { return P.world === 'jj'; }
+function cpProj() { const C = cpState(); return COMPASS.projects.map(p => ({ ...p, s: C.proj[p.k] || p.s })).concat((C.extra || []).map(x => ({ k: x.k, t: x.t, s: C.proj[x.k] || 'parked', mine: 1 }))); }
+function cpReviewDue() { const r = cpState().rev; if (!r.length) return 0; return Math.max(0, Math.ceil((r[r.length - 1].t + 90 * 864e5 - Date.now()) / 864e5)); }
+function cpOutcomes() {
+  const out = [], SS = studyState();
+  if (SS) { const b = SS.books.find(x => /sgop/i.test(x.title)) || SS.books[0]; if (b && b.ch.length) { const m = b.ch.filter(c => c.best >= 80).length; out.push(['📖', `${m}/${b.ch.length}`, `${/sgop/i.test(b.title) ? 'SGOP' : 'Book'} chapters mastered (quiz 80%+)`]); } }
+  const T = readJSON('the8.state.v1'); const ss = (T && T.sessions) || [];
+  out.push(['💪', ss.filter(s => s.start > Date.now() - 28 * 864e5).length, 'workouts in the last 4 weeks (aim 12)']);
+  let ls = 0, lv = ''; for (const s of ss) for (const e of s.ex || []) if (/^lsit-/.test(e.v)) for (const x of e.sets || []) if ((x.s || 0) > ls) { ls = x.s; lv = e.v; }
+  if (cpJJ()) out.push(['🧘', ls ? ls + ' s' : '—', ls ? `best L-sit (${({ 'lsit-tuck': 'tuck', 'lsit-one': 'one leg', 'lsit-full': 'full', 'lsit-chair': 'chairs' })[lv] || lv})` : 'L-sit hold not logged yet']);
+  const fin = cpState().fin.filter(f => f.t > Date.now() - 90 * 864e5).length; out.push(['🏁', fin, 'things finished in the last 90 days']);
+  return out;
+}
+function viewCompass() {
+  const C = cpState(), jj = cpJJ(), side = cpProj().filter(p => p.s === 'active' && !p.fixed && p.serves !== 'base');
+  const due = cpReviewDue(), last = C.rev[C.rev.length - 1];
+  const focus = jj ? COMPASS.focus.jj : (P.goals || []).slice(0, 2).map((g, i) => ({ k: 'p' + (i + 1), icon: i ? '②' : '①', t: g.t, d: g.why || '', due: g.due ? g.due + (g.due.length === 7 ? '-28' : '') : null }));
+  const days = d => d ? Math.max(0, daysBetween(dkey(), d)) : null;
+  return `<section class="card cp-hero"><p class="cp-k">🧭 Compass</p><h2>How I reach my goals</h2><p class="cp-q">“${esc(COMPASS.quote)}”</p>
+    <button class="btn sm" data-act="cplisten" data-n="0">▶ Listen</button></section>
+  <section class="card"><h3>My focus${jj ? ' for 2027' : ''}</h3>${focus.length ? focus.map(f => `<div class="cp-focus"><span class="cp-ic">${f.icon}</span><div class="grow"><b>${esc(f.t)}</b><p class="small muted">${esc(f.d)}</p></div>${f.due ? `<span class="chip">${days(f.due)} days</span>` : ''}</div>`).join('') : '<p class="small muted">Add up to two goals in Quests → 🎯 Goals and they appear here.</p>'}
+    <p class="tiny muted" style="margin-top:8px">Always on: ${(jj ? COMPASS.focus.base : ['Family', 'Faith', 'Work']).map(esc).join(' · ')}</p></section>
+  <section class="card"><h3>Outcomes, not activity</h3><div class="cp-out">${cpOutcomes().map(([i, n, l]) => `<div><span>${i}</span><b>${n}</b><p class="tiny muted">${esc(l)}</p></div>`).join('')}</div>
+    <p class="tiny muted" style="margin-top:6px">This is the scoreboard that matters. XP and streaks are only tools.</p></section>
+  ${jj ? `<section class="card"><h3>Projects: active or parked</h3><p class="small muted">Rule: at most <b>one</b> side project active until October 2027. Tap to switch.</p>
+    ${side.length > 1 ? `<p class="small cp-warn">⚠ ${side.length} side projects are active: ${side.map(p => esc(p.t)).join(', ')}. Park all but one (Step 3).</p>` : ''}
+    <div class="cp-proj">${cpProj().map(p => `<button class="cp-pj ${p.s}" ${p.fixed ? 'disabled' : `data-act="cpproj" data-k="${p.k}"`}>${p.s === 'active' ? '▶' : '⏸'} ${esc(p.t)}${p.serves === 'p1' ? ' · #1' : p.serves === 'p2' ? ' · #2' : ''}</button>`).join('')}</div></section>` : ''}
+  <h3 style="margin:18px 4px 6px">The 8 steps</h3>
+  ${COMPASS.steps.map(s => `<details class="card cp-step"${s.n === 1 ? ' open' : ''}><summary><span class="cp-n">${s.n}</span><b>${s.icon} ${esc(s.t)}</b></summary>
+    <ul>${(jj ? s.jj : s.any).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="cp-prevent"><b>⚠ Prevent:</b> ${esc(s.prevent)}</div><button class="btn sm ghost" data-act="cplisten" data-n="${s.n}">▶ Listen</button></details>`).join('')}
+  <section class="card"><h3>The five-year path</h3><div class="cp-years">${(jj ? COMPASS.years.jj : COMPASS.years.any).map(([y, t, d], i) => `<div class="cp-yr${i === 0 ? ' now' : ''}"><b>${esc(y)} · ${esc(t)}</b><p class="small muted">${esc(d)}</p></div>`).join('')}</div></section>
+  <section class="card" id="cprev"><h3>The 90-day test</h3><p class="small muted">${last ? `Last review: ${fmtD(last.t)}. ${due ? `Next one in ${due} days.` : '<b>A new review is due.</b>'}` : 'Do your first review now, then every 90 days.'} Worth +25 WIS.</p>
+    ${!due ? COMPASS.review.map((q, i) => `<label class="small" style="display:block;margin-top:8px">${i + 1}. ${esc(q)}<textarea class="cp-ta" id="cpq${i}" rows="2"></textarea></label>`).join('') + `<button class="btn pri" style="margin-top:8px" data-act="cprevsave">Save review</button>` : ''}
+    ${C.rev.length ? `<details style="margin-top:8px"><summary class="small">Past reviews (${C.rev.length})</summary>${C.rev.slice().reverse().map(r => `<div class="cp-past"><b class="small">${fmtD(r.t)}</b>${r.a.map((a, i) => a ? `<p class="tiny"><span class="muted">${esc(COMPASS.review[i])}</span> ${esc(a)}</p>` : '').join('')}</div>`).join('')}</details>` : ''}</section>
+  <section class="card"><h3>🏁 Finished</h3><p class="small muted">One line each time you finish something real: a chapter mastered, a case, a project done.</p>
+    <div class="row" style="margin-top:6px"><input id="cpfin" class="cp-in" placeholder="e.g. SGOP ch. 4 quiz 85%"><button class="btn sm" data-act="cpadd" data-w="fin">Add</button></div>
+    ${C.fin.slice(-8).reverse().map(f => `<div class="cp-item"><span class="small">${esc(f.x)}</span><span class="tiny muted">${fmtD(f.t)}</span><button class="btn ghost small" data-act="cpdel" data-w="fin" data-t="${f.t}">✕</button></div>`).join('')}</section>
+  <section class="card"><h3>🅿 Parking lot</h3><p class="small muted">New idea? Park it here instead of starting it. You'll look at it again in the next 90-day review.</p>
+    <div class="row" style="margin-top:6px"><input id="cppark" class="cp-in" placeholder="e.g. new app idea"><button class="btn sm" data-act="cpadd" data-w="park">Park</button></div>
+    ${C.park.map(f => `<div class="cp-item"><span class="small">${esc(f.x)}</span><span class="tiny muted">${fmtD(f.t)}</span><button class="btn ghost small" data-act="cpdel" data-w="park" data-t="${f.t}">✕</button></div>`).join('')}</section>`;
+}
+
 function viewParty() {
   const me = P, local = Object.values(DB.players), cp = P.cloud ? Cloud.party : null;
   if (P.cloud && !cp) Cloud.pull(true).then(() => { if (TAB === 'party') render(); });
@@ -1852,6 +1899,13 @@ document.addEventListener('click', e => {
   if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') { if (el.type !== 'checkbox') return; }
   const R = () => { save(); render(); };
   switch (a) {
+    case 'cplisten': { try { if (window._cpA) window._cpA.pause(); window._cpA = new Audio('audio/cp_' + d.n + '.mp3'); window._cpA.play(); } catch (e) { } break; }
+    case 'cpproj': { const C = cpState(), p = cpProj().find(x => x.k === d.k); C.proj[d.k] = p.s === 'active' ? 'parked' : 'active'; save(); render(); break; }
+    case 'cpadd': { const el = $(d.w === 'fin' ? '#cpfin' : '#cppark'), x = (el && el.value || '').trim(); if (!x) break; const C = cpState(); C[d.w].push({ t: Date.now(), x });
+      if (d.w === 'fin' && !C.fin.some(f => f.t < Date.now() - 1 && dkey(new Date(f.t)) === dkey() && f.x !== x)) gain({ WIS: 5 }, { a: 'compass', n: 'Finished: ' + x }); save(); render(); break; }
+    case 'cpdel': { const C = cpState(); C[d.w] = C[d.w].filter(f => String(f.t) !== d.t); save(); render(); break; }
+    case 'cprevsave': { const a = COMPASS.review.map((_, i) => ($('#cpq' + i) || {}).value || ''); if (!a.some(x => x.trim())) { toast('Answer at least one question'); break; } const C = cpState(); C.rev.push({ t: Date.now(), a });
+      gain({ WIS: 25, LUK: 5 }, { a: 'compass', n: '90-day Compass review' }); save(); render(); toast('Review saved: next one in 90 days'); break; }
     case 'close': closeSheet(); render(); break;
     case 'tab': TAB = d.tab; closeSheet(); render(); window.scrollTo(0, 0); break;
     case 'fortune': rollFortune(); break;
