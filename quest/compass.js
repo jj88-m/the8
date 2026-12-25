@@ -4,7 +4,7 @@ window.COMPASS = {
   quote: 'Years are rarely wasted doing nothing. More often they go to staying busy with everything except the one thing that would change your life.',
   focus: {
     jj: [
-      { k: 'p1', icon: '🎗', t: 'Gyne-onco fellowship', d: 'Master the SGOP Handbook and the benign gynecologic lesions chapters of Comprehensive Gynecology. Apply October 2027: UP-PGH and JRRMMC. MFM is the backup, not a second goal.', due: '2027-10-01' },
+      { k: 'p1', icon: '🎗', t: 'Gyne-onco fellowship', d: 'Master the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, and Berghella’s MFM book (for the backup path). Apply October 2027: UP-PGH and JRRMMC. MFM is the backup, not a second goal.', due: '2027-10-01' },
       { k: 'p2', icon: '💪', t: 'Health and strength', d: 'The 8, 3× a week. L-sit by April 2027. Sleep after duty.', due: '2027-04-30' },
     ],
     base: ['👨‍👩‍👧 Family time (Hearth)', '🕊 Morning Altar', '🏥 Patients and duty'],
@@ -25,7 +25,7 @@ window.COMPASS = {
   ],
   steps: [
     { n: 1, t: 'Learn, then execute', icon: '📖',
-      jj: ['Read or listen to one SGOP chapter, then do its quiz the same day.', 'End every study session with an output: a quiz score, flashcards, or a one-minute spoken answer as if in the oral exam.', 'Only two books this year: the SGOP Handbook, then the benign gynecologic lesions chapters of Comprehensive Gynecology. Nothing else until both are mastered.'],
+      jj: ['Read or listen to one SGOP chapter, then do its quiz the same day.', 'End every study session with an output: a quiz score, flashcards, or a one-minute spoken answer as if in the oral exam.', 'Three books this year, in this order: the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, then Berghella’s MFM book. Nothing else until these are mastered.'],
       any: ['After each lesson, do something with it the same day: a quiz, an answer out loud, a small task.', 'End every session with an output, not just reading time.'],
       prevent: 'Getting hooked on preparing: one more review book, one more course, one more app feature before starting. Preparing feels productive. Answering questions is what gets you accepted.' },
     { n: 2, t: 'Commit to one or two priorities', icon: '🎯',
@@ -33,7 +33,7 @@ window.COMPASS = {
       any: ['Pick at most two priorities for this year.', 'New ideas go into the Parking lot, not into today.'],
       prevent: 'Too many ambitions: today AI engineer, tomorrow YouTube, next week a game, then a house, then an e-reader. Every chance looks equally important, so you end up good at many things and expert at none.' },
     { n: 3, t: 'Finish what matters', icon: '🏁',
-      jj: ['Finish the SGOP Handbook, then the Comprehensive Gynecology benign lesions chapters, to 80%+ on every chapter quiz.', 'Keep at most one side project active. Finish it, or deliberately park it, before starting another.', 'An app counts only when it is in daily use, not just built.'],
+      jj: ['Finish each book in order (SGOP, then the Comprehensive Gynecology benign lesions chapters, then Berghella) to 80%+ on every chapter quiz before moving to the next.', 'Keep at most one side project active. Finish it, or deliberately park it, before starting another.', 'An app counts only when it is in daily use, not just built.'],
       any: ['Keep one side project at a time.', 'Finish or deliberately stop: never just drift away.'],
       prevent: 'Getting hooked on starting new things. New beginnings feel exciting; finishing takes patience and repetition. The result: a folder full of half-built apps and half-read books.' },
     { n: 4, t: 'Build real value, not visibility', icon: '🛠',
@@ -59,8 +59,8 @@ window.COMPASS = {
   ],
   years: {
     jj: [
-      ['2027', 'Foundation', 'Master the SGOP Handbook and the benign gynecologic lesions chapters of Comprehensive Gynecology (80%+ on every chapter quiz). Apply to gyne-onco in October. Build the training habit (L-sit by April).'],
-      ['2028', 'Proof', 'Fellowship training (or the MFM path). Log every case. Write your first case report.'],
+      ['2027', 'Foundation', 'Master the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, and Berghella’s MFM book (80%+ on every chapter quiz). Apply to gyne-onco in October. Build the training habit (L-sit by April).'],
+      ['2028', 'Proof', 'Start fellowship training, log every case, and write your first case report. If not accepted: strengthen the application and apply to MFM.'],
       ['2029', 'Leverage', 'Present at POGS / SGOP meetings. Build a referral network in Bohol and the Visayas.'],
       ['2030', 'Ownership', 'Plan your own practice: an oncology clinic or service. Put the patient app into real use.'],
       ['2031', 'Compounding', 'Double down: subspecialist practice in Bohol, teaching, and more time with family.'],
