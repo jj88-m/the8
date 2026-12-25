@@ -63,7 +63,7 @@ window.COMPASS = {
       ['2028', 'Proof', 'Start the 3-year fellowship. Log every case as primary surgeon from day one. Finish the required case report (first-year fellows). If not accepted: strengthen the application and apply to MFM.'],
       ['2029', 'Leverage', 'Present a paper at POGS / SGOP. Run the required research paper (retrospective or prospective study). Be at least halfway through the required cases. Keep The 8 and the L-sit.'],
       ['2030', 'Graduate', 'Finish all required cases and both papers. Graduate from fellowship. Take the PBGO written and oral exams (each given once a year).'],
-      ['2031', 'Compounding', 'Double down: subspecialist practice in Bohol, teaching, and more time with family.'],
+      ['2031', 'Compounding', 'Pass both PBGO board exams. Start your gyne-onco practice in Bohol. Keep family time and training steady.'],
     ],
     any: [
       ['Year 1', 'Foundation', 'One valuable skill, solid basics, steady execution.'],
