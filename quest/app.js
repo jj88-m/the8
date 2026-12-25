@@ -1115,6 +1115,11 @@ function viewCompass() {
     <ul>${(jj ? s.jj : s.any).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     <div class="cp-prevent"><b>⚠ Prevent:</b> ${esc(s.prevent)}</div><button class="btn sm ghost" data-act="cplisten" data-n="${s.n}">▶ Listen</button></details>`).join('')}
   <section class="card"><h3>The five-year path</h3><div class="cp-years">${(jj ? COMPASS.years.jj : COMPASS.years.any).map(([y, t, d], i) => `<div class="cp-yr${i === 0 ? ' now' : ''}"><b>${esc(y)} · ${esc(t)}</b><p class="small muted">${esc(d)}</p></div>`).join('')}</div></section>
+  <section class="card"><h3>Fellowship requirements</h3><p class="small muted">Tap + when one is done. Official numbers from the board handbooks.</p>
+    ${['onco', 'mfm'].map(k => { const R = COMPASS.req[k], got = (cpState().req || {})[k] || {}; const tot = R.items.reduce((a, [, , n]) => a + n, 0), done = R.items.reduce((a, [i, , n]) => a + Math.min(n, got[i] || 0), 0);
+      return `<details class="cp-req"${k === 'onco' ? ' open' : ''}><summary><b>${esc(R.t)}</b> <span class="chip">${Math.round(done / tot * 100)}%</span></summary>
+      ${R.items.map(([i, l, n]) => `<div class="cp-ri"><div class="grow small">${esc(l)}<div class="cp-bar"><i style="width:${Math.min(100, (got[i] || 0) / n * 100)}%"></i></div></div><b class="small">${got[i] || 0}/${n}</b><button class="btn ghost small" data-act="cpreq" data-k="${k}" data-i="${i}" data-d="-1">−</button><button class="btn small" data-act="cpreq" data-k="${k}" data-i="${i}" data-d="1">+</button></div>`).join('')}
+      <p class="tiny muted">${esc(R.note)} Source: ${esc(R.src)}.</p></details>`; }).join('')}</section>
   <section class="card" id="cprev"><h3>The 90-day test</h3><p class="small muted">${last ? `Last review: ${fmtD(last.t)}. ${due ? `Next one in ${due} days.` : '<b>A new review is due.</b>'}` : 'Do your first review now, then every 90 days.'} Worth +25 WIS.</p>
     ${!due ? COMPASS.review.map((q, i) => `<label class="small" style="display:block;margin-top:8px">${i + 1}. ${esc(q)}<textarea class="cp-ta" id="cpq${i}" rows="2"></textarea></label>`).join('') + `<button class="btn pri" style="margin-top:8px" data-act="cprevsave">Save review</button>` : ''}
     ${C.rev.length ? `<details style="margin-top:8px"><summary class="small">Past reviews (${C.rev.length})</summary>${C.rev.slice().reverse().map(r => `<div class="cp-past"><b class="small">${fmtD(r.t)}</b>${r.a.map((a, i) => a ? `<p class="tiny"><span class="muted">${esc(COMPASS.review[i])}</span> ${esc(a)}</p>` : '').join('')}</div>`).join('')}</details>` : ''}</section>
@@ -1905,6 +1910,7 @@ document.addEventListener('click', e => {
     case 'cpproj': { const C = cpState(), p = cpProj().find(x => x.k === d.k); C.proj[d.k] = p.s === 'active' ? 'parked' : 'active'; save(); render(); break; }
     case 'cpadd': { const el = $(d.w === 'fin' ? '#cpfin' : '#cppark'), x = (el && el.value || '').trim(); if (!x) break; const C = cpState(); C[d.w].push({ t: Date.now(), x });
       if (d.w === 'fin' && !C.fin.some(f => f.t < Date.now() - 1 && dkey(new Date(f.t)) === dkey() && f.x !== x)) gain({ WIS: 5 }, { a: 'compass', n: 'Finished: ' + x }); save(); render(); break; }
+    case 'cpreq': { const C = cpState(); C.req = C.req || {}; const g = C.req[d.k] = C.req[d.k] || {}; g[d.i] = Math.max(0, (g[d.i] || 0) + (+d.d)); save(); render(); break; }
     case 'cpdel': { const C = cpState(); C[d.w] = C[d.w].filter(f => String(f.t) !== d.t); save(); render(); break; }
     case 'cprevsave': { const a = COMPASS.review.map((_, i) => ($('#cpq' + i) || {}).value || ''); if (!a.some(x => x.trim())) { toast('Answer at least one question'); break; } const C = cpState(); C.rev.push({ t: Date.now(), a });
       gain({ WIS: 25, LUK: 5 }, { a: 'compass', n: '90-day Compass review' }); save(); render(); toast('Review saved: next one in 90 days'); break; }

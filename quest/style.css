@@ -181,3 +181,4 @@ body.noscroll .map{visibility:hidden}
 .cp-ta,.cp-in{width:100%;box-sizing:border-box;margin-top:4px;background:#0f1218;border:1px solid #2a3142;border-radius:10px;color:inherit;font:inherit;padding:9px}.cp-in{flex:1}
 .cp-item{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #1c2130}.cp-item span:first-child{flex:1}.cp-past{padding:8px 0;border-bottom:1px solid #1c2130}
 nav button{min-width:0}
+.cp-req{margin-top:8px}.cp-req summary{cursor:pointer;padding:6px 0;display:flex;gap:8px;align-items:center}.cp-ri{display:flex;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid #1c2130}.cp-ri .grow{flex:1}.cp-bar{height:5px;background:#1c2130;border-radius:3px;margin-top:5px;overflow:hidden}.cp-bar i{display:block;height:100%;background:var(--gold)}

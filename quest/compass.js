@@ -60,9 +60,9 @@ window.COMPASS = {
   years: {
     jj: [
       ['2027', 'Foundation', 'Master the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, and Berghella’s MFM book (80%+ on every chapter quiz). Apply to gyne-onco in October. Build the training habit (L-sit by April).'],
-      ['2028', 'Proof', 'Start fellowship training, log every case, and write your first case report. If not accepted: strengthen the application and apply to MFM.'],
-      ['2029', 'Leverage', 'Present at POGS / SGOP meetings. Build a referral network in Bohol and the Visayas.'],
-      ['2030', 'Ownership', 'Plan your own practice: an oncology clinic or service. Put the patient app into real use.'],
+      ['2028', 'Proof', 'Start the 3-year fellowship. Log every case as primary surgeon from day one. Finish the required case report (first-year fellows). If not accepted: strengthen the application and apply to MFM.'],
+      ['2029', 'Leverage', 'Present a paper at POGS / SGOP. Run the required research paper (retrospective or prospective study). Be at least halfway through the required cases. Keep The 8 and the L-sit.'],
+      ['2030', 'Graduate', 'Finish all required cases and both papers. Graduate from fellowship. Take the PBGO written and oral exams (each given once a year).'],
       ['2031', 'Compounding', 'Double down: subspecialist practice in Bohol, teaching, and more time with family.'],
     ],
     any: [
@@ -72,6 +72,31 @@ window.COMPASS = {
       ['Year 4', 'Ownership', 'Build something you own.'],
       ['Year 5', 'Compounding', 'Double down on what works.'],
     ],
+  },
+  // official requirements (sources: PBGO Handbook 3rd ed. 2024; PBMFM certifying exam requirements, March 2025)
+  req: {
+    onco: { t: 'Gyne-onco (PBGO), 3-year fellowship', src: 'PBGO Handbook, 3rd ed. 2024', items: [
+      ['rh', 'Radical hysterectomy, type III (cervical cancer), primary surgeon', 10],
+      ['efh', 'Extrafascial hysterectomy (uterine cancer)', 6],
+      ['cyto', 'Cytoreductive surgery (advanced or recurrent ovarian cancer)', 6],
+      ['vulv', 'Radical vulvectomy with groin node dissection', 1],
+      ['lnd', 'Pelvic and/or para-aortic lymph node dissection or assessment', 20],
+      ['cr', 'Case report (first year)', 1],
+      ['rp', 'Research paper (second or third year)', 1],
+      ['wx', 'Written exam: clinical oncology 80% + gyne pathology 20%, pass 70% in each', 1],
+      ['ox', 'Oral exam: 3 cases, all passed (plus discussion of 6 of your cases)', 1],
+    ], note: 'Take the board exams within 3 years of graduating; pass within 5. No case sharing: every case needs a summary, operative findings and histopathology.' },
+    mfm: { t: 'MFM (PBMFM), 2-year fellowship: the backup', src: 'PBMFM certifying exam requirements, March 2025', items: [
+      ['mc', 'Clinical cases (5+ each: GDM, HPN, FGR, preterm labor, PROM, anomaly, RPL)', 100],
+      ['md', 'Case discussions (inpatient high-risk)', 5],
+      ['mefm', 'EFM tracings (10+ abnormal intrapartum)', 100],
+      ['mus', 'Obstetric ultrasounds (1st tri 50, 2nd/3rd 250, BPP 100, CAS 50, Doppler 25…)', 495],
+      ['mgus', 'Gynecologic ultrasounds (normal 100, MUSA 60, IOTA 30, IETA 25…)', 300],
+      ['mcer', 'Cervical cerclage (done)', 2],
+      ['mcr', 'Interesting case report, presented or published', 1],
+      ['mrp', 'Research paper, presented or published', 1],
+      ['mx', 'Certifying exams: written, oral and practical', 3],
+    ], note: 'Requires POGS diplomate status and a certificate of fellowship training from a PSMFM-accredited hospital.' },
   },
   review: ['What did I finish?', 'What did I build?', 'What did I learn by doing?', 'What measurable value did I create?', 'What am I deliberately stopping?'],
 };
