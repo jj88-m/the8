@@ -4,7 +4,7 @@ window.COMPASS = {
   quote: 'Years are rarely wasted doing nothing. More often they go to staying busy with everything except the one thing that would change your life.',
   focus: {
     jj: [
-      { k: 'p1', icon: '🎗', t: 'Gyne-onco fellowship', d: 'Master the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, and Berghella’s MFM book (for the backup path). Apply October 2027: UP-PGH and JRRMMC. MFM is the backup, not a second goal.', due: '2027-10-01' },
+      { k: 'p1', icon: '🎗', t: 'Gyne-onco fellowship', d: 'Master the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, and Berghella’s MFM book (for the backup path). Requirements submitted by June 30. Apply October 2027: UP-PGH and JRRMMC. MFM is the backup, not a second goal.', due: '2027-10-01' },
       { k: 'p2', icon: '💪', t: 'Health and strength', d: 'The 8, 3× a week. L-sit by April 2027. Sleep after duty.', due: '2027-04-30' },
     ],
     base: ['👨‍👩‍👧 Family time (Hearth)', '🕊 Morning Altar', '🏥 Patients and duty'],
@@ -49,7 +49,7 @@ window.COMPASS = {
       any: ['Compare with your own past: scores, reps, finished work.'],
       prevent: 'Comparing yourself with co-residents, fellows or doctors on social media. The energy goes into judging your position instead of improving it.' },
     { n: 7, t: 'Take calculated risks', icon: '🎲',
-      jj: ['By mid-2027: get the application requirements, ask for recommendation letters, do mock oral exams with a consultant.', 'Submit in October 2027 even if you don’t feel 100% ready. MFM is the safety net.'],
+      jj: ['By June 30, 2027: complete and submit the application requirements to UP-PGH and JRRMMC, including recommendation letters.', 'July to September: mock oral exams with a consultant.', 'Submit in October 2027 even if you don’t feel 100% ready. MFM is the safety net.'],
       any: ['Set a date to act: apply, launch, ask. Then keep it.'],
       prevent: 'Comfort disguised as responsibility: “maybe next year”, “one more certificate first”, “wait until I’m ready”. Nobody says quit; you just keep postponing, and your potential stays on paper.' },
     { n: 8, t: 'Celebrate outcomes', icon: '🏆',
@@ -59,7 +59,7 @@ window.COMPASS = {
   ],
   years: {
     jj: [
-      ['2027', 'Foundation', 'Master the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, and Berghella’s MFM book (80%+ on every chapter quiz). Apply to gyne-onco in October. Build the training habit (L-sit by April).'],
+      ['2027', 'Foundation', 'Master the SGOP Handbook, the benign gynecologic lesions chapters of Comprehensive Gynecology, and Berghella’s MFM book (80%+ on every chapter quiz). Submit the application requirements by June 30; apply to gyne-onco in October. Build the training habit (L-sit by April).'],
       ['2028', 'Proof', 'Start the 3-year fellowship. Log every case as primary surgeon from day one. Finish the required case report (first-year fellows). If not accepted: strengthen the application and apply to MFM.'],
       ['2029', 'Leverage', 'Present a paper at POGS / SGOP. Run the required research paper (retrospective or prospective study). Be at least halfway through the required cases. Keep The 8 and the L-sit.'],
       ['2030', 'Graduate', 'Finish all required cases and both papers. Graduate from fellowship. Take the PBGO written and oral exams (each given once a year).'],
@@ -73,6 +73,16 @@ window.COMPASS = {
       ['Year 5', 'Compounding', 'Double down on what works.'],
     ],
   },
+  // 2027 checkpoints (90-day blocks); b = book auto-tracked from Study Hall, else ticked by hand
+  milestones: [
+    { id: 'm1', due: '2027-03-31', t: 'SGOP Handbook mastered (80%+ on every chapter quiz)', b: 'sgop' },
+    { id: 'm2', due: '2027-04-30', t: 'Full L-sit, 10 seconds', l: 1 },
+    { id: 'm3', due: '2027-06-30', t: 'Application requirements complete and submitted (UP-PGH, JRRMMC)' },
+    { id: 'm4', due: '2027-06-30', t: 'Comprehensive Gynecology benign lesions chapters mastered', b: 'comprehensive' },
+    { id: 'm5', due: '2027-09-30', t: 'Berghella MFM book mastered', b: 'berghella|maternal' },
+    { id: 'm6', due: '2027-09-30', t: 'Three mock oral exams with a consultant' },
+    { id: 'm7', due: '2027-10-31', t: 'Applications / entrance exams done' },
+  ],
   // official requirements (sources: PBGO Handbook 3rd ed. 2024; PBMFM certifying exam requirements, March 2025)
   req: {
     onco: { t: 'Gyne-onco (PBGO), 3-year fellowship', src: 'PBGO Handbook, 3rd ed. 2024', items: [

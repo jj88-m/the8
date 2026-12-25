@@ -742,6 +742,7 @@ function suggestions(sv) {
   out.unshift({ n: 'Morning devotion: verse, reflection, prayer', why: 'The Morning Altar · WIS', stat: 'WIS', xp: 6, act: 'worship', data: '', done: dvDone() });
   { const fm = weekFam(), g = hearthGoal(); out.push({ n: `Family time this week (${Math.round(fm / 6) / 10}/${g / 60} h)`, why: 'Hearth · CHA + WIS · confirmed by your spouse', stat: 'CHA', xp: 15, act: 'tab', data: 'data-tab="train"', done: fm >= g }); }
   out.push({ n: 'Journal: one line about today', why: 'WIS', stat: 'WIS', xp: 8, act: 'journal', done: did('journal') });
+  if (P.world === 'jj' && window.COMPASS) { const m = COMPASS.milestones.find(m => !m.b && !m.l && !((P.compass || {}).ms || {})[m.id] && daysBetween(dkey(), m.due) <= 30); if (m) out.push({ n: m.t, why: `Milestone · ${Math.max(0, daysBetween(dkey(), m.due))} days left`, stat: 'WIS', xp: 15, act: 'tab', data: 'data-tab="compass"', done: false }); }
   if (P.compass && P.compass.rev && P.compass.rev.length && !cpReviewDue()) out.push({ n: '90-day Compass review', why: 'Five questions · WIS', stat: 'WIS', xp: 25, act: 'tab', data: 'data-tab="compass"', done: false });
   return out;
 }
@@ -1096,6 +1097,11 @@ function cpOutcomes() {
   const fin = cpState().fin.filter(f => f.t > Date.now() - 90 * 864e5).length; out.push(['🏁', fin, 'things finished in the last 90 days']);
   return out;
 }
+function cpMs(m) {
+  if (m.b) { const SS = studyState(), b = SS && SS.books.find(x => new RegExp(m.b, 'i').test(x.title)); if (!b || !b.ch.length) return { done: false, p: 'add the book in Study Hall' }; const k = b.ch.filter(c => c.best >= 80).length; return { done: k === b.ch.length, p: `${k}/${b.ch.length} chapters` }; }
+  if (m.l) { const T = readJSON('the8.state.v1'); let best = 0; for (const s of (T && T.sessions) || []) for (const e of s.ex || []) if (e.v === 'lsit-full') for (const x of e.sets || []) best = Math.max(best, x.s || 0); return { done: best >= 10, p: best ? `full L-sit best ${best} s` : null }; }
+  return { done: !!(cpState().ms || {})[m.id] };
+}
 function viewCompass() {
   const C = cpState(), jj = cpJJ(), side = cpProj().filter(p => p.s === 'active' && !p.fixed && p.serves !== 'base');
   const due = cpReviewDue(), last = C.rev[C.rev.length - 1];
@@ -1105,6 +1111,7 @@ function viewCompass() {
     <button class="btn sm" data-act="cplisten" data-n="0">▶ Listen</button></section>
   <section class="card"><h3>My focus${jj ? ' for 2027' : ''}</h3>${focus.length ? focus.map(f => `<div class="cp-focus"><span class="cp-ic">${f.icon}</span><div class="grow"><b>${esc(f.t)}</b><p class="small muted">${esc(f.d)}</p></div>${f.due ? `<span class="chip">${days(f.due)} days</span>` : ''}</div>`).join('') : '<p class="small muted">Add up to two goals in Quests → 🎯 Goals and they appear here.</p>'}
     <p class="tiny muted" style="margin-top:8px">Always on: ${(jj ? COMPASS.focus.base : ['Family', 'Faith', 'Work']).map(esc).join(' · ')}</p></section>
+  ${jj ? `<section class="card"><h3>2027 milestones</h3>${COMPASS.milestones.map(m => { const st = cpMs(m), d = daysBetween(dkey(), m.due); return `<div class="cp-ms${st.done ? ' done' : d < 0 ? ' late' : ''}">${m.b || m.l ? `<span class="cp-tick">${st.done ? '✅' : '◻️'}</span>` : `<button class="cp-tick" data-act="cpms" data-i="${m.id}">${st.done ? '✅' : '◻️'}</button>`}<div class="grow"><b class="small">${esc(m.t)}</b><p class="tiny muted">${new Date(m.due + 'T12:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · ${st.done ? 'done' : d < 0 ? `${-d} days late` : `${d} days left`}${st.p != null && !st.done ? ` · ${st.p}` : ''}${m.b || m.l ? ' · tracked automatically' : ''}</p></div></div>`; }).join('')}</section>` : ''}
   <section class="card"><h3>Outcomes, not activity</h3><div class="cp-out">${cpOutcomes().map(([i, n, l]) => `<div><span>${i}</span><b>${n}</b><p class="tiny muted">${esc(l)}</p></div>`).join('')}</div>
     <p class="tiny muted" style="margin-top:6px">This is the scoreboard that matters. XP and streaks are only tools.</p></section>
   ${jj ? `<section class="card"><h3>Projects: active or parked</h3><p class="small muted">Rule: at most <b>one</b> side project active until October 2027. Tap to switch.</p>
@@ -1911,6 +1918,7 @@ document.addEventListener('click', e => {
     case 'cpadd': { const el = $(d.w === 'fin' ? '#cpfin' : '#cppark'), x = (el && el.value || '').trim(); if (!x) break; const C = cpState(); C[d.w].push({ t: Date.now(), x });
       if (d.w === 'fin' && !C.fin.some(f => f.t < Date.now() - 1 && dkey(new Date(f.t)) === dkey() && f.x !== x)) gain({ WIS: 5 }, { a: 'compass', n: 'Finished: ' + x }); save(); render(); break; }
     case 'cpreq': { const C = cpState(); C.req = C.req || {}; const g = C.req[d.k] = C.req[d.k] || {}; g[d.i] = Math.max(0, (g[d.i] || 0) + (+d.d)); save(); render(); break; }
+    case 'cpms': { const C = cpState(); C.ms = C.ms || {}; C.ms[d.i] = !C.ms[d.i]; if (C.ms[d.i]) gain({ WIS: 15, LUK: 5 }, { a: 'compass', n: 'Milestone: ' + (COMPASS.milestones.find(m => m.id === d.i) || {}).t }); save(); render(); break; }
     case 'cpdel': { const C = cpState(); C[d.w] = C[d.w].filter(f => String(f.t) !== d.t); save(); render(); break; }
     case 'cprevsave': { const a = COMPASS.review.map((_, i) => ($('#cpq' + i) || {}).value || ''); if (!a.some(x => x.trim())) { toast('Answer at least one question'); break; } const C = cpState(); C.rev.push({ t: Date.now(), a });
       gain({ WIS: 25, LUK: 5 }, { a: 'compass', n: '90-day Compass review' }); save(); render(); toast('Review saved: next one in 90 days'); break; }
