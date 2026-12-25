@@ -1086,7 +1086,8 @@ function cpProj() { const C = cpState(); return COMPASS.projects.map(p => ({ ...
 function cpReviewDue() { const r = cpState().rev; if (!r.length) return 0; return Math.max(0, Math.ceil((r[r.length - 1].t + 90 * 864e5 - Date.now()) / 864e5)); }
 function cpOutcomes() {
   const out = [], SS = studyState();
-  if (SS) { const b = SS.books.find(x => /sgop/i.test(x.title)) || SS.books[0]; if (b && b.ch.length) { const m = b.ch.filter(c => c.best >= 80).length; out.push(['📖', `${m}/${b.ch.length}`, `${/sgop/i.test(b.title) ? 'SGOP' : 'Book'} chapters mastered (quiz 80%+)`]); } }
+  if (SS) { const bs = SS.books.filter(x => /sgop|comprehensive/i.test(x.title)); (bs.length ? bs : SS.books.slice(0, 1)).forEach(b => { if (!b.ch.length) return; const m = b.ch.filter(c => c.best >= 80).length; out.push(['📖', `${m}/${b.ch.length}`, `${/sgop/i.test(b.title) ? 'SGOP' : /comprehensive/i.test(b.title) ? 'Comprehensive Gyne' : 'Book'} chapters mastered (quiz 80%+)`]); });
+    if (cpJJ() && !SS.books.some(x => /comprehensive/i.test(x.title))) out.push(['📕', '—', 'Comprehensive Gynecology benign lesions: add the chapters in Study Hall']); }
   const T = readJSON('the8.state.v1'); const ss = (T && T.sessions) || [];
   out.push(['💪', ss.filter(s => s.start > Date.now() - 28 * 864e5).length, 'workouts in the last 4 weeks (aim 12)']);
   let ls = 0, lv = ''; for (const s of ss) for (const e of s.ex || []) if (/^lsit-/.test(e.v)) for (const x of e.sets || []) if ((x.s || 0) > ls) { ls = x.s; lv = e.v; }
