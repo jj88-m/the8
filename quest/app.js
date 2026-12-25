@@ -627,7 +627,18 @@ function weekPlan(force) {
     const reviewWeeks = Math.min(8, Math.max(2, Math.round(weeksLeft * 0.15))), learnWeeks = Math.max(1, weeksLeft - reviewWeeks);
     const firstPerWk = Math.ceil(todo.length / learnWeeks), secondPerWk = Math.ceil(second.length / Math.max(1, weeksLeft - 1));
     const per = Math.max(todo.length ? 2 : 0, Math.min(10, firstPerWk)) + (todo.length ? 0 : Math.min(6, secondPerWk));
-    const queue = (todo.length ? todo : second).slice(0, per);
+    let queue = (todo.length ? todo : second).slice(0, per);
+    // JJ: pace one book at a time to its 2027 milestone (SGOP by Mar 31, Comprehensive benign lesions by Jun 30, Berghella by Sep 30)
+    const MSB = P.world === 'jj' ? [[/sgop/i, '2027-03-31', 'SGOP'], [/comprehensive/i, '2027-06-30', 'Comprehensive Gyne'], [/berghella|maternal/i, '2027-09-30', 'Berghella MFM']] : [];
+    let focus = null;
+    for (const [re, due, nm] of MSB) { const b = SS.books.find(x => re.test(x.title)); if (!b || !b.ch.length) continue; const left = b.ch.filter(c => c.best < 80).map(c => Object.assign({ book: nm }, c)); if (left.length) { focus = { b, due, nm, left, mastered: b.ch.length - left.length }; break; } }
+    if (focus) {
+      const wks = Math.max(1, Math.round((new Date(focus.due + 'T12:00') - Date.now()) / (7 * 864e5))), rev = wks >= 4 ? 1 : 0;
+      const fresh = focus.left.filter(c => c.passes < 1), retake = focus.left.filter(c => c.passes >= 1);
+      focus.per = Math.max(2, Math.min(10, Math.ceil(focus.left.length / Math.max(1, wks - rev)))); focus.wks = wks; focus.rev = rev;
+      queue = fresh.concat(retake).slice(0, focus.per);
+      weak.splice(0, weak.length, ...SS.books.filter(b => b !== focus.b).flatMap(b => b.ch.filter(c => c.passes >= 1 && c.best < 90).map(c => Object.assign({ book: b.title.slice(0, 20) }, c))));
+    }
     const slots = days.map(k => isDuty(k) ? 0 : postDuty(k) ? 1 : 2), totalSlots = slots.reduce((a, b) => a + b, 0);
     let q = 0;
     days.forEach((k, i) => {
@@ -636,14 +647,15 @@ function weekPlan(force) {
       else {
         for (let s = 0; s < slots[i] && q < queue.length && (q < Math.ceil(queue.length * (i + 1) / 6) || i >= 5); s++, q++) { const c = queue[q]; parts.push(`${postDuty(k) ? '🎧' : '📖'} ${c.book} ch ${c.idx + 1}: ${c.title.slice(0, 40)}${c.passes ? ' (2nd pass)' : ''}`); }
         parts.push('🃏 20 flashcards');
-        if (i === 6 && weak.length) parts.push(`🔁 Retake quiz: ${weak.slice(0, 2).map(c => 'ch ' + (c.idx + 1)).join(', ')}`);
+        if (i === 6 && weak.length) parts.push(`🔁 Retake quiz: ${weak.slice(0, 2).map(c => (focus ? c.book + ' ' : '') + 'ch ' + (c.idx + 1)).join(', ')}`);
         if (i === 6 && all.filter(c => c.passes >= 1).length >= 5) parts.push('⏱ Mock exam (≤40 Q)');
       }
       study.push({ k, day: WD[i], what: parts.join(' · ') });
     });
     while (q < queue.length) { const i = days.findIndex((k, j) => slots[j] > 0 && j >= 5) >= 0 ? 5 : days.findIndex(k => !isDuty(k)); if (i < 0) break; const c = queue[q++]; study[i].what = `📖 ${c.book} ch ${c.idx + 1}: ${c.title.slice(0, 40)} · ` + study[i].what; }
     const passed = all.length - todo.length;
-    studyNotes.push(`${passed}/${all.length} chapters passed · exam about ${weeksLeft} weeks away (${examDate()}) → ${todo.length ? `${Math.max(2, firstPerWk)} new chapters a week, then ${reviewWeeks} weeks of review` : `second passes now: ${Math.min(6, secondPerWk)} a week`}.`);
+    if (focus) { const nx = MSB.slice(MSB.findIndex(([re]) => re.test(focus.b.title)) + 1).map(([, d, n]) => `${n} by ${new Date(d + 'T12:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`); studyNotes.push(`🎯 ${focus.nm}: ${focus.mastered}/${focus.b.ch.length} chapters mastered (80%+) · milestone ${new Date(focus.due + 'T12:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}, ${focus.wks} weeks away → ${focus.per} chapters a week${focus.rev ? ', then 1 week of review' : ''}.${nx.length ? ' Next: ' + nx.join(', ') + '.' : ''}`); if (daysBetween(dkey(), focus.due) < 0) studyNotes.push(`⚠ ${focus.nm} is past its milestone date: finish it before starting the next book (Compass step 3).`); }
+    else studyNotes.push(`${passed}/${all.length} chapters passed · exam about ${weeksLeft} weeks away (${examDate()}) → ${todo.length ? `${Math.max(2, firstPerWk)} new chapters a week, then ${reviewWeeks} weeks of review` : `second passes now: ${Math.min(6, secondPerWk)} a week`}.`);
     if (all.some(c => !c.ready)) studyNotes.push(`${all.filter(c => !c.ready).length} chapters still waiting for Claude's summaries — read them anyway; quizzes unlock when processed.`);
     if (SS.rev7 < 60) studyNotes.push(`Flashcards last 7 days: ${SS.rev7}. Daily 20 keeps them from piling up.`);
     if (days.some(postDuty)) studyNotes.push('🎧 Post-duty days: listen during the drive instead of reading.');
